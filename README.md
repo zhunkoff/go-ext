@@ -8,22 +8,61 @@ complement the standard library.
 `go-ext` aims to provide small, independent packages with clear APIs and
 minimal dependencies for use in Go applications and libraries.
 
-The first planned package is `ringbuffer`, which will provide:
+## Ring buffer
 
-- A generic, fixed-capacity circular buffer.
-- A generic circular buffer safe for concurrent use by multiple goroutines.
+The [`ringbuffer`](ringbuffer) package provides a generic, fixed-capacity
+`Buffer[T]` for bounded FIFO queues and retaining the most recent events.
+It supports any positive capacity, including capacities that are not powers
+of two.
 
-Typical use cases include bounded queues and retaining a fixed number of
-recent events.
+```go
+package main
+
+import (
+    "fmt"
+
+    "github.com/zhunkoff/go-ext/ringbuffer"
+)
+
+func main() {
+    b := ringbuffer.New[int](2)
+    fmt.Println(b.TryPush(10)) // true
+    fmt.Println(b.TryPush(20)) // true
+    fmt.Println(b.TryPush(30)) // false
+    fmt.Println(b.Push(30))    // 10 true
+    fmt.Println(b.Pop())       // 20 true
+    fmt.Println(b.Drain())     // [30]
+}
+```
+
+- `TryPush` rejects an insertion when the buffer is full. `Push` overwrites and
+  returns the oldest element when full.
+- `Pop` removes the oldest element, and `Peek` observes it. Both report whether
+  an element was present.
+- `Len`, `Cap`, `IsEmpty`, and `IsFull` describe the current buffer state.
+- `Clear` removes all elements while preserving capacity. `Snapshot` and
+  `Drain` return independent FIFO slices, with `Drain` also removing the
+  elements. Both return `nil` when empty. Element values are copied using Go
+  assignment semantics.
+
+`New` panics for non-positive capacity. A zero-value `Buffer[T]` is empty and
+full with zero capacity. It rejects `TryPush` and panics on `Push`.
+
+Use `Buffer[T]` from a single goroutine or with external synchronization.
+Use pointers to buffers, and avoid copying the struct after construction or
+first use. Individual element operations and state queries are O(1), and
+`Clear`, `Snapshot`, and `Drain` are O(n) in the number of retained elements.
+Buffer storage is allocated at construction and reused. Individual element
+operations, state queries, and `Clear` require no additional allocations.
+Nonempty `Snapshot` and `Drain` allocate storage for the returned slice.
 
 ## Project status
 
-The project is in the initial design stage. The public API, behavior at
-capacity, and concurrency guarantees will be specified before implementation.
+The concurrent `SyncBuffer[T]` is planned as the next implementation in the
+[`ringbuffer` design](DESIGN.md).
 
-The module path is `github.com/zhunkoff/go-ext`. The initial Go version in
-`go.mod` is 1.18, the first version with generics. The minimum supported
-version will be confirmed during implementation and compatibility testing.
+The module path is `github.com/zhunkoff/go-ext`, and the minimum supported Go
+version is 1.18. The implementation uses only the Go standard library.
 
 ## Development
 
