@@ -3,6 +3,7 @@ package ringbuffer_test
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/zhunkoff/go-ext/ringbuffer"
 )
@@ -39,6 +40,23 @@ func TestBufferContract(t *testing.T) {
 	})
 }
 
+func TestSyncBufferContract(t *testing.T) {
+	t.Run("Int", func(t *testing.T) {
+		testBufferContract(t,
+			func(capacity int) bufferContract[int] { return ringbuffer.NewSync[int](capacity) },
+			func() bufferContract[int] { return new(ringbuffer.SyncBuffer[int]) },
+			func(value int) int { return value },
+		)
+	})
+	t.Run("Pointer", func(t *testing.T) {
+		testBufferContract(t,
+			func(capacity int) bufferContract[*int] { return ringbuffer.NewSync[*int](capacity) },
+			func() bufferContract[*int] { return new(ringbuffer.SyncBuffer[*int]) },
+			func(value int) *int { return &value },
+		)
+	})
+}
+
 func testBufferContract[T comparable](t *testing.T, construct func(int) bufferContract[T],
 	zeroBuffer func() bufferContract[T], element func(int) T,
 ) {
@@ -54,18 +72,35 @@ func testBufferContract[T comparable](t *testing.T, construct func(int) bufferCo
 	t.Run("ZeroValue", func(t *testing.T) {
 		b := zeroBuffer()
 		for i := 0; i < 2; i++ {
-			assertState(t, b, 0, nil)
-			if b.TryPush(element(1)) {
-				t.Fatal("TryPush succeeded on a zero-capacity buffer")
-			}
-			assertState(t, b, 0, nil)
-			requirePanic(t, func() { b.Push(element(2)) })
-			assertState(t, b, 0, nil)
-			got, ok := b.Pop()
-			assertOutcome(t, "Pop", got, ok, zero, false)
-			b.Clear()
-			assertContents(t, b.Drain(), nil)
-			assertState(t, b, 0, nil)
+			requireCompletion(t, "zero-value buffer before Push", func() error {
+				if err := checkState(b, 0, nil); err != nil {
+					return err
+				}
+				if b.TryPush(element(1)) {
+					return fmt.Errorf("TryPush succeeded on a zero-capacity buffer")
+				}
+				return checkState(b, 0, nil)
+			})
+			requireCompletion(t, "zero-capacity Push", func() error {
+				if !didPanic(func() { b.Push(element(2)) }) {
+					return fmt.Errorf("expected panic")
+				}
+				return nil
+			})
+			requireCompletion(t, "zero-value buffer after recovered Push panic", func() error {
+				if err := checkState(b, 0, nil); err != nil {
+					return err
+				}
+				got, ok := b.Pop()
+				if err := checkOutcome("Pop", got, ok, zero, false); err != nil {
+					return err
+				}
+				b.Clear()
+				if err := checkContents(b.Drain(), nil); err != nil {
+					return err
+				}
+				return checkState(b, 0, nil)
+			})
 		}
 	})
 
@@ -223,58 +258,102 @@ func testBufferContract[T comparable](t *testing.T, construct func(int) bufferCo
 
 func assertState[T comparable](t *testing.T, b bufferContract[T], capacity int, want []T) {
 	t.Helper()
+	if err := checkState(b, capacity, want); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkState[T comparable](b bufferContract[T], capacity int, want []T) error {
 	if got := b.Cap(); got != capacity {
-		t.Fatalf("Cap() = %d, want %d", got, capacity)
+		return fmt.Errorf("Cap() = %d, want %d", got, capacity)
 	}
 	if got := b.Len(); got != len(want) {
-		t.Fatalf("Len() = %d, want %d", got, len(want))
+		return fmt.Errorf("Len() = %d, want %d", got, len(want))
 	}
 	if got := b.IsEmpty(); got != (len(want) == 0) {
-		t.Fatalf("IsEmpty() = %t with length %d", got, len(want))
+		return fmt.Errorf("IsEmpty() = %t with length %d", got, len(want))
 	}
 	if got := b.IsFull(); got != (len(want) == capacity) {
-		t.Fatalf("IsFull() = %t with length %d and capacity %d", got, len(want), capacity)
+		return fmt.Errorf("IsFull() = %t with length %d and capacity %d", got, len(want), capacity)
 	}
 	var first T
 	if len(want) > 0 {
 		first = want[0]
 	}
 	got, ok := b.Peek()
-	assertOutcome(t, "Peek", got, ok, first, len(want) > 0)
-	assertContents(t, b.Snapshot(), want)
+	if err := checkOutcome("Peek", got, ok, first, len(want) > 0); err != nil {
+		return err
+	}
+	return checkContents(b.Snapshot(), want)
 }
 
 func assertOutcome[T comparable](t *testing.T, operation string, got T, ok bool, want T, wantOK bool) {
 	t.Helper()
-	if got != want || ok != wantOK {
-		t.Fatalf("%s returned (%v, %t), want (%v, %t)", operation, got, ok, want, wantOK)
+	if err := checkOutcome(operation, got, ok, want, wantOK); err != nil {
+		t.Fatal(err)
 	}
+}
+
+func checkOutcome[T comparable](operation string, got T, ok bool, want T, wantOK bool) error {
+	if got != want || ok != wantOK {
+		return fmt.Errorf("%s returned (%v, %t), want (%v, %t)", operation, got, ok, want, wantOK)
+	}
+	return nil
 }
 
 func assertContents[T comparable](t *testing.T, got, want []T) {
 	t.Helper()
+	if err := checkContents(got, want); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkContents[T comparable](got, want []T) error {
 	if len(got) != len(want) || (len(want) == 0 && got != nil) {
-		t.Fatalf("contents = %#v, want %#v (nil when empty)", got, want)
+		return fmt.Errorf("contents = %#v, want %#v (nil when empty)", got, want)
 	}
 	for i, value := range want {
 		if got[i] != value {
-			t.Fatalf("contents[%d] = %v, want %v", i, got[i], value)
+			return fmt.Errorf("contents[%d] = %v, want %v", i, got[i], value)
 		}
 	}
+	return nil
 }
 
 func requirePanic(t *testing.T, call func()) {
 	t.Helper()
-	returned := false
+	if !didPanic(call) {
+		t.Fatal("expected panic")
+	}
+}
+
+func didPanic(call func()) (panicked bool) {
+	panicked = true
 	defer func() {
 		// Go 1.18 permits a nil return from recover after panic(nil).
 		_ = recover()
-		if returned {
-			t.Fatal("expected panic")
-		}
 	}()
 	call()
-	returned = true
+	return false
+}
+
+// Run potentially blocking buffer operations outside the test goroutine.
+// Checks return errors so that a timed-out worker never calls testing.T.
+func requireCompletion(t *testing.T, description string, check func() error) {
+	t.Helper()
+	const timeout = 10 * time.Second
+	result := make(chan error, 1)
+	go func() { result <- check() }()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatalf("%s: %v", description, err)
+		}
+	case <-timer.C:
+		t.Fatalf("%s did not complete within %s", description, timeout)
+	}
 }
 
 type referenceValue struct {
@@ -286,6 +365,12 @@ type referenceValue struct {
 func TestBufferReferenceElements(t *testing.T) {
 	testReferenceElements(t, func(capacity int) bufferContract[referenceValue] {
 		return ringbuffer.New[referenceValue](capacity)
+	})
+}
+
+func TestSyncBufferReferenceElements(t *testing.T) {
+	testReferenceElements(t, func(capacity int) bufferContract[referenceValue] {
+		return ringbuffer.NewSync[referenceValue](capacity)
 	})
 }
 
@@ -350,4 +435,20 @@ func ExampleBuffer() {
 	// 10 true
 	// 20 true
 	// [30]
+}
+
+func ExampleSyncBuffer() {
+	b := ringbuffer.NewSync[int](2)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		b.TryPush(10)
+		b.TryPush(20)
+	}()
+	<-done
+	fmt.Println(b.Pop())
+	fmt.Println(b.Drain())
+	// Output:
+	// 10 true
+	// [20]
 }

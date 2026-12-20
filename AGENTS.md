@@ -3,7 +3,9 @@
 `go-ext` is an independent Go library maintained at
 `github.com/zhunkoff/go-ext`. It aims to provide reusable utilities and generic
 data structures that complement the Go standard library. The module path is
-`github.com/zhunkoff/go-ext`. The first planned package is `ringbuffer`.
+`github.com/zhunkoff/go-ext`. The first package is `ringbuffer`, with its
+public contract and verification requirements defined in
+[`ringbuffer/DESIGN.md`](ringbuffer/DESIGN.md).
 
 Read `AGENTS.local.md` at the repository root if it exists. Keep
 machine-specific instructions there. Git ignores that file.

@@ -2,22 +2,22 @@
 
 ## 1. Scope and status
 
-This document defines the agreed design for the initial `ringbuffer` package in
-`github.com/zhunkoff/go-ext`. It specifies the requirements, public API,
-architecture, and implementation acceptance criteria.
+This document defines the public contract, internal architecture, and
+verification requirements for the `ringbuffer` package in
+`github.com/zhunkoff/go-ext`.
 
-The package will provide two generic, fixed-capacity circular buffers:
+The package provides two generic, fixed-capacity circular buffers:
 
 - `Buffer[T]` for use by a single goroutine or with external synchronization.
 - `SyncBuffer[T]` for safe concurrent use by multiple producers and consumers.
 
-Both types will provide the same public operations and behavioral semantics.
+Both types provide the same public operations and behavioral semantics.
 Typical use cases include bounded FIFO queues and retaining the most recent
 events in a fixed-size history.
 
-The minimum supported Go version is 1.18. The package will use the Go standard
-library exclusively. The choice of synchronization primitive for `SyncBuffer`
-will be made using benchmarks during implementation.
+Both types are implemented and validated against the requirements in Section 7.
+The minimum supported Go version is 1.18. The package uses the Go standard
+library exclusively.
 
 ## 2. Buffer model
 
@@ -218,7 +218,7 @@ values, including objects referenced by values returned from the buffer.
 ### Buffer storage
 
 `Buffer[T]` owns fixed-size contiguous storage and maintains the current head
-and size. The proposed internal representation is:
+and size. Its internal representation is shown below.
 
 ```go
 type Buffer[T any] struct {
@@ -247,9 +247,8 @@ and makes the storage available for reuse.
 ### SyncBuffer composition
 
 `SyncBuffer[T]` contains a private `Buffer[T]` instance and a private
-synchronization primitive. It delegates buffer operations to the contained
-instance with the synchronization necessary to satisfy the concurrency
-guarantees.
+`sync.RWMutex`. It delegates buffer operations to the contained instance while
+holding the appropriate lock.
 
 The underlying buffer stays private so that callers use the synchronized
 public API. Circular indexing, capacity handling, overflow behavior, and
@@ -257,16 +256,25 @@ element ownership are implemented in `Buffer` and reused by `SyncBuffer`.
 
 ### Synchronization primitive
 
-The candidates are `sync.Mutex` and `sync.RWMutex`. In the latter design,
-read-only methods can share a read lock, while methods that modify the buffer
-require an exclusive lock. This includes `Pop`, because retrieving an element
-also removes it from the buffer.
+`SyncBuffer[T]` uses `sync.RWMutex` with the following locking strategy.
 
-Both alternatives must meet the same public concurrency contract. The final
-selection will be based on comparative benchmarks covering workloads dominated
-by state changes, mixed read and write operations, and workloads dominated by
-read-only operations. The selected primitive remains an internal detail of
-`SyncBuffer`.
+- `Peek`, `Len`, `Cap`, `IsEmpty`, `IsFull`, and `Snapshot` acquire a shared
+  read lock.
+- `TryPush`, `Push`, `Pop`, `Clear`, and `Drain` acquire an exclusive lock.
+  The lock covers the entire delegated buffer operation, and `Push` releases
+  it even when a zero-capacity insertion panics.
+
+The primitive was selected by comparing `sync.Mutex` and `sync.RWMutex` in
+the [contention benchmarks](sync_buffer_bench_test.go) under mutation-heavy,
+mixed, read-heavy, and snapshot-inclusive workloads. Measurements on macOS/arm64
+with Go 1.18.10 and Go 1.27.5 showed lower time per operation for `sync.RWMutex`
+in the concurrent mixed and read-heavy workloads. `sync.Mutex` had lower
+overhead with one worker in most profiles. Results for mutation-heavy workloads
+depended on the degree of concurrency.
+
+The selected primitive remains an internal implementation detail. Both
+alternatives must satisfy the same public concurrency contract when evaluated
+in the future.
 
 ## 6. Performance and memory requirements
 
@@ -291,7 +299,9 @@ its required synchronization has been acquired.
 Empty snapshots and drains, including those of a zero-value buffer, return
 `nil` and require no result allocation.
 
-## 7. Implementation acceptance criteria
+## 7. Verification requirements
+
+Maintain the following verification coverage for the implemented package.
 
 ### Functional tests
 
@@ -373,7 +383,7 @@ Exercise `SyncBuffer` under concurrent access in addition to the shared tests.
   by reads, including snapshots where appropriate.
 - Report `ns/op`, `B/op`, and `allocs/op`. Use the allocation results to verify
   the per-operation requirements and the comparative benchmark results to
-  select the synchronization primitive.
+  evaluate the choice of synchronization primitive.
 
 ### Compatibility and verification
 
@@ -390,6 +400,5 @@ go vet ./...
 go mod tidy -diff
 ```
 
-The accepted design is the basis for implementation and verification. The
-functional and performance criteria become established behavior once validated
-against the implemented package.
+The public contract and the functional and performance criteria define the
+requirements for future changes to the implemented package.

@@ -2,6 +2,34 @@ package ringbuffer
 
 import "testing"
 
+// bufferMethods is shared by the internal storage, allocation, and benchmark
+// tests. The external contract tests independently exercise the public API.
+type bufferMethods[T any] interface {
+	TryPush(T) bool
+	Push(T) (T, bool)
+	Pop() (T, bool)
+	Peek() (T, bool)
+	Len() int
+	Cap() int
+	IsEmpty() bool
+	IsFull() bool
+	Clear()
+	Snapshot() []T
+	Drain() []T
+}
+
+// These factories return the public buffer and its storage owner for setup
+// and inspection performed without concurrent access.
+func newBufferForTest[T any](capacity int) (*Buffer[T], *Buffer[T]) {
+	b := New[T](capacity)
+	return b, b
+}
+
+func newSyncBufferForTest[T any](capacity int) (*SyncBuffer[T], *Buffer[T]) {
+	b := NewSync[T](capacity)
+	return b, &b.buffer
+}
+
 func TestAdvance(t *testing.T) {
 	maxInt := int(^uint(0) >> 1)
 	for _, tc := range []struct {
@@ -25,26 +53,36 @@ func TestAdvance(t *testing.T) {
 	}
 }
 
+type storageElement struct {
+	ref *int
+	id  int
+}
+
 func TestBufferStorage(t *testing.T) {
-	type element struct {
-		ref *int
-		id  int
-	}
-	var zero element
-	values := make([]element, 9)
+	testBufferStorage(t, newBufferForTest[storageElement])
+}
+
+func TestSyncBufferStorage(t *testing.T) {
+	testBufferStorage(t, newSyncBufferForTest[storageElement])
+}
+
+func testBufferStorage[B bufferMethods[storageElement]](t *testing.T, construct func(int) (B, *Buffer[storageElement])) {
+	t.Helper()
+	var zero storageElement
+	values := make([]storageElement, 9)
 	for i := range values {
-		values[i] = element{ref: new(int), id: i + 1}
+		values[i] = storageElement{ref: new(int), id: i + 1}
 	}
-	b := New[element](5)
-	storage := &b.data[0]
-	assertStorage := func(want ...element) {
+	b, raw := construct(5)
+	storage := &raw.data[0]
+	assertStorage := func(want ...storageElement) {
 		t.Helper()
-		if len(b.data) != 5 || cap(b.data) != 5 || &b.data[0] != storage {
+		if len(raw.data) != 5 || cap(raw.data) != 5 || &raw.data[0] != storage {
 			t.Fatal("backing storage changed")
 		}
-		for i := range b.data {
-			if b.data[i] != want[i] {
-				t.Fatalf("storage[%d] = %+v, want %+v", i, b.data[i], want[i])
+		for i := range raw.data {
+			if raw.data[i] != want[i] {
+				t.Fatalf("storage[%d] = %+v, want %+v", i, raw.data[i], want[i])
 			}
 		}
 	}
@@ -88,6 +126,15 @@ func TestBufferStorage(t *testing.T) {
 }
 
 func TestBufferStorageReleaseBoundaries(t *testing.T) {
+	testBufferStorageReleaseBoundaries(t, newBufferForTest[*int])
+}
+
+func TestSyncBufferStorageReleaseBoundaries(t *testing.T) {
+	testBufferStorageReleaseBoundaries(t, newSyncBufferForTest[*int])
+}
+
+func testBufferStorageReleaseBoundaries[B bufferMethods[*int]](t *testing.T, construct func(int) (B, *Buffer[*int])) {
+	t.Helper()
 	for _, layout := range []struct {
 		name           string
 		capacity, head int
@@ -100,15 +147,15 @@ func TestBufferStorageReleaseBoundaries(t *testing.T) {
 			for _, tc := range []struct {
 				name     string
 				retained int
-				remove   func(*Buffer[*int])
+				remove   func(B)
 			}{
-				{"PopLast", 1, func(b *Buffer[*int]) { b.Pop() }},
-				{"ClearFull", layout.capacity, func(b *Buffer[*int]) { b.Clear() }},
-				{"DrainFull", layout.capacity, func(b *Buffer[*int]) { b.Drain() }},
+				{"PopLast", 1, func(b B) { b.Pop() }},
+				{"ClearFull", layout.capacity, func(b B) { b.Clear() }},
+				{"DrainFull", layout.capacity, func(b B) { b.Drain() }},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					b := New[*int](layout.capacity)
-					storage := &b.data[0]
+					b, raw := construct(layout.capacity)
+					storage := &raw.data[0]
 					// Fill and overwrite to position the head in a full buffer.
 					// For PopLast, fill through the target slot and pop its predecessors.
 					for i := 0; i < layout.head+tc.retained; i++ {
@@ -119,12 +166,12 @@ func TestBufferStorageReleaseBoundaries(t *testing.T) {
 							b.Pop()
 						}
 					}
-					if b.Len() != tc.retained || b.head != layout.head {
-						t.Fatalf("initial length = %d, head = %d; want %d, %d", b.Len(), b.head, tc.retained, layout.head)
+					if b.Len() != tc.retained || raw.head != layout.head {
+						t.Fatalf("initial length = %d, head = %d; want %d, %d", b.Len(), raw.head, tc.retained, layout.head)
 					}
 					for i := 0; i < tc.retained; i++ {
 						index := (layout.head + i) % layout.capacity
-						if b.data[index] == nil {
+						if raw.data[index] == nil {
 							t.Fatalf("initial storage[%d] is unexpectedly nil", index)
 						}
 					}
@@ -132,10 +179,10 @@ func TestBufferStorageReleaseBoundaries(t *testing.T) {
 					tc.remove(b)
 
 					if b.Len() != 0 || !b.IsEmpty() || b.Cap() != layout.capacity ||
-						cap(b.data) != layout.capacity || &b.data[0] != storage {
+						cap(raw.data) != layout.capacity || &raw.data[0] != storage {
 						t.Fatal("buffer is not empty or its backing storage changed")
 					}
-					for i, value := range b.data {
+					for i, value := range raw.data {
 						if value != nil {
 							t.Errorf("storage[%d] retains a removed reference", i)
 						}
@@ -149,6 +196,15 @@ func TestBufferStorageReleaseBoundaries(t *testing.T) {
 var allocationSlice []int
 
 func TestBufferAllocations(t *testing.T) {
+	testBufferAllocations(t, New[int](3), new(Buffer[int]))
+}
+
+func TestSyncBufferAllocations(t *testing.T) {
+	testBufferAllocations(t, NewSync[int](3), new(SyncBuffer[int]))
+}
+
+func testBufferAllocations[B bufferMethods[int]](t *testing.T, b, zero B) {
+	t.Helper()
 	defer func() { allocationSlice = nil }()
 	assertAllocs := func(name string, want float64, operation func()) {
 		t.Helper()
@@ -156,7 +212,6 @@ func TestBufferAllocations(t *testing.T) {
 			t.Errorf("%s: %g allocations per run, want %g", name, got, want)
 		}
 	}
-	var zero Buffer[int]
 	assertAllocs("zero buffer", 0, func() {
 		zero.TryPush(1)
 		zero.Pop()
@@ -169,7 +224,6 @@ func TestBufferAllocations(t *testing.T) {
 		allocationSlice = zero.Snapshot()
 		allocationSlice = zero.Drain()
 	})
-	b := New[int](3)
 	assertAllocs("empty operations", 0, func() {
 		b.Pop()
 		b.Peek()

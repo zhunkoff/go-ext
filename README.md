@@ -10,10 +10,15 @@ minimal dependencies for use in Go applications and libraries.
 
 ## Ring buffer
 
-The [`ringbuffer`](ringbuffer) package provides a generic, fixed-capacity
-`Buffer[T]` for bounded FIFO queues and retaining the most recent events.
-It supports any positive capacity, including capacities that are not powers
+The [`ringbuffer`](ringbuffer) package provides two generic, fixed-capacity
+FIFO circular buffers for bounded queues and retaining the most recent events.
+Both support any positive capacity, including capacities that are not powers
 of two.
+
+- `Buffer[T]`, created with `New[T]`, is suitable for single-goroutine use or
+  external synchronization.
+- `SyncBuffer[T]`, created with `NewSync[T]`, supports multiple concurrent
+  producers and consumers (MPMC).
 
 ```go
 package main
@@ -35,6 +40,8 @@ func main() {
 }
 ```
 
+Both types expose the same operations and semantics.
+
 - `TryPush` rejects an insertion when the buffer is full. `Push` overwrites and
   returns the oldest element when full.
 - `Pop` removes the oldest element, and `Peek` observes it. Both report whether
@@ -45,10 +52,11 @@ func main() {
   elements. Both return `nil` when empty. Element values are copied using Go
   assignment semantics.
 
-`New` panics for non-positive capacity. A zero-value `Buffer[T]` is empty and
-full with zero capacity. It rejects `TryPush` and panics on `Push`.
+`New` and `NewSync` panic for non-positive capacity. A zero-value buffer is
+empty and full with zero capacity. It rejects `TryPush` and panics on `Push`.
+A recovered `Push` panic leaves the buffer usable according to its zero-value
+contract.
 
-Use `Buffer[T]` from a single goroutine or with external synchronization.
 Use pointers to buffers, and avoid copying the struct after construction or
 first use. Individual element operations and state queries are O(1), and
 `Clear`, `Snapshot`, and `Drain` are O(n) in the number of retained elements.
@@ -56,10 +64,46 @@ Buffer storage is allocated at construction and reused. Individual element
 operations, state queries, and `Clear` require no additional allocations.
 Nonempty `Snapshot` and `Drain` allocate storage for the returned slice.
 
-## Project status
+### Concurrent use
 
-The concurrent `SyncBuffer[T]` is planned as the next implementation in the
-[`ringbuffer` design](DESIGN.md).
+Each `SyncBuffer[T]` method is atomic relative to other calls on the same
+instance. Observations return the state at a single point during their call,
+and `Snapshot`, `Clear`, and `Drain` act on the complete sequence atomically.
+Other goroutines may modify the buffer between successive calls. Use `TryPush`
+for an atomic capacity check and insertion.
+
+```go
+package main
+
+import (
+    "fmt"
+
+    "github.com/zhunkoff/go-ext/ringbuffer"
+)
+
+func main() {
+    b := ringbuffer.NewSync[int](2)
+    done := make(chan struct{})
+    go func() {
+        defer close(done)
+        b.Push(10)
+        b.Push(20)
+    }()
+    <-done
+    fmt.Println(b.Drain()) // [10 20]
+}
+```
+
+Methods may wait for internal synchronization. Empty and full buffers follow
+the operation contracts without waiting for elements or free space. The time
+complexities above apply once internal synchronization is acquired. Callers
+must coordinate access to mutable objects referenced by stored or returned
+values.
+
+See the [`ringbuffer` design](ringbuffer/DESIGN.md) for the full contract and
+guarantees.
+
+## Compatibility
 
 The module path is `github.com/zhunkoff/go-ext`, and the minimum supported Go
 version is 1.18. The implementation uses only the Go standard library.
