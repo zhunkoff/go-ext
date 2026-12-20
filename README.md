@@ -1,5 +1,7 @@
 # go-ext
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/zhunkoff/go-ext/ringbuffer.svg)](https://pkg.go.dev/github.com/zhunkoff/go-ext/ringbuffer)
+
 A collection of reusable Go utilities and generic data structures that
 complement the standard library.
 
@@ -7,6 +9,15 @@ complement the standard library.
 
 `go-ext` aims to provide small, independent packages with clear APIs and
 minimal dependencies for use in Go applications and libraries.
+
+## Installation
+
+Run the following command from your Go module to install the latest released
+version of `ringbuffer`.
+
+```sh
+go get github.com/zhunkoff/go-ext/ringbuffer
+```
 
 ## Ring buffer
 
