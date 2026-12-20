@@ -85,6 +85,16 @@ func (b *Buffer[T]) Peek() (value T, ok bool) {
 	return b.data[b.head], true
 }
 
+// At returns the element at the given zero-based FIFO index and true without
+// removing it. Index zero identifies the oldest element. If index is negative
+// or greater than or equal to Len(), At returns the zero value of T and false.
+func (b *Buffer[T]) At(index int) (value T, ok bool) {
+	if index < 0 || index >= b.size {
+		return value, false
+	}
+	return b.data[advance(b.head, index, len(b.data))], true
+}
+
 // Len returns the number of retained elements.
 func (b *Buffer[T]) Len() int {
 	return b.size

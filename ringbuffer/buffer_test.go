@@ -9,6 +9,7 @@ type bufferMethods[T any] interface {
 	Push(T) (T, bool)
 	Pop() (T, bool)
 	Peek() (T, bool)
+	At(int) (T, bool)
 	Len() int
 	Cap() int
 	IsEmpty() bool
@@ -212,6 +213,11 @@ func testBufferAllocations[B bufferMethods[int]](t *testing.T, b, zero B) {
 			t.Errorf("%s: %g allocations per run, want %g", name, got, want)
 		}
 	}
+	assertAtAllocs := func(name string, buf B, index int) {
+		assertAllocs(name, 0, func() { intResult.value, intResult.flag = buf.At(index) })
+	}
+	assertAtAllocs("At zero buffer", zero, 0)
+	assertAtAllocs("At empty buffer", b, 0)
 	assertAllocs("zero buffer", 0, func() {
 		zero.TryPush(1)
 		zero.Pop()
@@ -239,9 +245,18 @@ func testBufferAllocations[B bufferMethods[int]](t *testing.T, b, zero B) {
 		b.Push(1)
 		b.Pop()
 	})
+	b.Clear() // Reset the head after the preceding insertion and removal loops.
 	for i := 0; i < b.Cap(); i++ {
 		b.Push(i)
 	}
+	assertAtAllocs("At contiguous", b, 1)
+	assertAtAllocs("At negative index", b, -1)
+	assertAtAllocs("At index equal to length", b, b.Len())
+	b.Push(1) // Move the head so retained elements cross the storage boundary.
+	assertAtAllocs("At wrapped before boundary", b, 0)
+	assertAtAllocs("At wrapped after boundary", b, b.Len()-1)
+	assertAtAllocs("At wrapped negative index", b, -1)
+	assertAtAllocs("At wrapped index equal to length", b, b.Len())
 	assertAllocs("full operations", 0, func() {
 		b.TryPush(1)
 		b.Push(1)

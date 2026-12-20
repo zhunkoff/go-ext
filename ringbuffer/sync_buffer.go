@@ -65,6 +65,16 @@ func (b *SyncBuffer[T]) Peek() (value T, ok bool) {
 	return b.buffer.Peek()
 }
 
+// At returns the element at the given zero-based FIFO index and true without
+// removing it. Index zero identifies the oldest element. If index is negative
+// or greater than or equal to the number of retained elements at the time of
+// the observation, At returns the zero value of T and false.
+func (b *SyncBuffer[T]) At(index int) (value T, ok bool) {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.buffer.At(index)
+}
+
 // Len returns the number of retained elements at the time of the observation.
 func (b *SyncBuffer[T]) Len() int {
 	b.mu.RLock()

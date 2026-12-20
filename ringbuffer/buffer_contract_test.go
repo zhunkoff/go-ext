@@ -14,6 +14,7 @@ type bufferContract[T any] interface {
 	Push(T) (T, bool)
 	Pop() (T, bool)
 	Peek() (T, bool)
+	At(int) (T, bool)
 	Len() int
 	Cap() int
 	IsEmpty() bool
@@ -284,7 +285,35 @@ func checkState[T comparable](b bufferContract[T], capacity int, want []T) error
 	if err := checkOutcome("Peek", got, ok, first, len(want) > 0); err != nil {
 		return err
 	}
-	return checkContents(b.Snapshot(), want)
+	if err := checkContents(b.Snapshot(), want); err != nil {
+		return err
+	}
+	checkAt := func(index int, value T, wantOK bool) error {
+		got, ok := b.At(index)
+		if err := checkOutcome(fmt.Sprintf("At(%d)", index), got, ok, value, wantOK); err != nil {
+			return err
+		}
+		if length, actualCapacity := b.Len(), b.Cap(); length != len(want) || actualCapacity != capacity {
+			return fmt.Errorf("At(%d) changed length or capacity: got %d/%d, want %d/%d", index, length, actualCapacity, len(want), capacity)
+		}
+		if err := checkContents(b.Snapshot(), want); err != nil {
+			return fmt.Errorf("At(%d) changed contents: %w", index, err)
+		}
+		return nil
+	}
+	for index, value := range want {
+		if err := checkAt(index, value, true); err != nil {
+			return err
+		}
+	}
+	var zero T
+	maxInt := int(^uint(0) >> 1)
+	for _, index := range []int{-maxInt - 1, -1, len(want), len(want) + 1, capacity, maxInt} {
+		if err := checkAt(index, zero, false); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func assertOutcome[T comparable](t *testing.T, operation string, got T, ok bool, want T, wantOK bool) {
@@ -394,6 +423,9 @@ func testReferenceElements(t *testing.T, construct func(int) bufferContract[refe
 	peeked, ok := b.Peek()
 	assertValue(peeked, ok)
 	peeked.label = 6
+	indexed, ok := b.At(0)
+	assertValue(indexed, ok)
+	indexed.label = 8
 	snapshot := b.Snapshot()
 	if len(snapshot) != 1 {
 		t.Fatalf("Snapshot length = %d, want 1", len(snapshot))
@@ -426,6 +458,7 @@ func ExampleBuffer() {
 	fmt.Println(b.TryPush(20))
 	fmt.Println(b.TryPush(30))
 	fmt.Println(b.Push(30))
+	fmt.Println(b.At(1))
 	fmt.Println(b.Pop())
 	fmt.Println(b.Drain())
 	// Output:
@@ -433,6 +466,7 @@ func ExampleBuffer() {
 	// true
 	// false
 	// 10 true
+	// 30 true
 	// 20 true
 	// [30]
 }
@@ -446,9 +480,11 @@ func ExampleSyncBuffer() {
 		b.TryPush(20)
 	}()
 	<-done
+	fmt.Println(b.At(1))
 	fmt.Println(b.Pop())
 	fmt.Println(b.Drain())
 	// Output:
+	// 20 true
 	// 10 true
 	// [20]
 }

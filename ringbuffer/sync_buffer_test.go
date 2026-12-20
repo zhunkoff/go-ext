@@ -272,6 +272,32 @@ func TestFIFOHistoryClearAtomicity(t *testing.T) {
 	})
 }
 
+func TestFIFOHistoryAtAtomicity(t *testing.T) {
+	// An overlapping At(1) can observe the middle element either before or
+	// after a full-buffer Push. Both observations must preserve the queue.
+	for _, tc := range []struct {
+		name  string
+		value int
+		ok    bool
+		valid bool
+	}{
+		{"AtBeforePush", 2, true, true},
+		{"AtAfterPush", 3, true, true},
+		{"AtWrongIndex", 4, true, false},
+		{"AtMissingElement", 0, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := []historyCall{
+				{operation: historyOperation{"Push", 4}, start: 1, finish: 4, result: historyResult{value: 1, ok: true}},
+				{operation: historyOperation{"At", 1}, start: 2, finish: 3, result: historyResult{value: tc.value, ok: tc.ok}},
+			}
+			if got := matchesFIFOHistory(3, []int{1, 2, 3}, []int{2, 3, 4}, calls); got != tc.valid {
+				t.Fatalf("history validity = %t, want %t", got, tc.valid)
+			}
+		})
+	}
+}
+
 func TestSyncBufferConcurrentHistory(t *testing.T) {
 	for _, capacity := range []int{1, 3, 7} {
 		t.Run(fmt.Sprint(capacity), func(t *testing.T) {
@@ -287,6 +313,26 @@ func TestSyncBufferConcurrentHistory(t *testing.T) {
 					{{"Push", 21}, {"Pop", 0}, {"TryPush", 22}, {"Peek", 0}},
 					{{"Clear", 0}, {"Push", 31}, {"Drain", 0}, {"Push", 32}},
 					{{"Snapshot", 0}, {"Len", 0}, {"IsEmpty", 0}, {"IsFull", 0}, {"Cap", 0}, {"Snapshot", 0}},
+				}
+				checkConcurrentHistory(t, round, capacity, initial, workers)
+			}
+		})
+	}
+}
+
+func TestSyncBufferConcurrentAt(t *testing.T) {
+	for _, capacity := range []int{1, 3, 7} {
+		t.Run(fmt.Sprint(capacity), func(t *testing.T) {
+			for round := 0; round < 60; round++ {
+				initial := make([]int, round%(capacity+1))
+				for i := range initial {
+					initial[i] = i + 1
+				}
+				workers := [][]historyOperation{
+					{{"Push", 11}, {"Push", 12}, {"TryPush", 13}},
+					{{"Pop", 0}, {"Push", 21}, {"Pop", 0}},
+					{{"At", 0}, {"At", capacity / 2}, {"At", capacity - 1}},
+					{{"At", -1}, {"At", 1}, {"At", capacity}},
 				}
 				checkConcurrentHistory(t, round, capacity, initial, workers)
 			}
@@ -354,6 +400,8 @@ func invokeHistoryOperation(b *ringbuffer.SyncBuffer[int], op historyOperation) 
 		result.value, result.ok = b.Pop()
 	case "Peek":
 		result.value, result.ok = b.Peek()
+	case "At":
+		result.value, result.ok = b.At(op.value)
 	case "Len":
 		result.value = b.Len()
 	case "Cap":
@@ -430,6 +478,10 @@ func applyFIFOOperation(capacity int, state []int, op historyOperation) (next []
 	case "Peek":
 		if len(next) > 0 {
 			result.value, result.ok = next[0], true
+		}
+	case "At":
+		if op.value >= 0 && op.value < len(next) {
+			result.value, result.ok = next[op.value], true
 		}
 	case "Len":
 		result.value = len(next)

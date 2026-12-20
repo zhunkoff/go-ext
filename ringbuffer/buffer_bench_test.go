@@ -102,6 +102,72 @@ func benchmarkOperations[T any, B bufferMethods[T]](b *testing.B, value T, resul
 	}
 }
 
+func BenchmarkBufferAt(b *testing.B) {
+	b.Run("Int", func(b *testing.B) { benchmarkAt(b, 1, &intResult, newBufferForTest[int]) })
+	b.Run("Pointer", func(b *testing.B) { benchmarkAt(b, new(int), &pointerResult, newBufferForTest[*int]) })
+}
+
+func BenchmarkSyncBufferAt(b *testing.B) {
+	b.Run("Int", func(b *testing.B) { benchmarkAt(b, 1, &intResult, newSyncBufferForTest[int]) })
+	b.Run("Pointer", func(b *testing.B) { benchmarkAt(b, new(int), &pointerResult, newSyncBufferForTest[*int]) })
+}
+
+func benchmarkAt[T any, B bufferMethods[T]](b *testing.B, value T, result *benchmarkResult[T],
+	construct func(int) (B, *Buffer[T]),
+) {
+	for _, tc := range []struct {
+		capacity, retained int
+	}{
+		{1, 0},
+		{1, 1},
+		{63, 32},
+		{1024, 0},
+		{1024, 1},
+		{1024, 32},
+		{1024, 256},
+		{1024, 1024},
+		{16384, 32},
+	} {
+		b.Run(fmt.Sprintf("capacity=%d/retained=%d", tc.capacity, tc.retained), func(b *testing.B) {
+			b.Run("layout=contiguous", func(b *testing.B) {
+				benchmarkAtLayout(b, tc.capacity, tc.retained, 0, value, result, construct)
+			})
+			if tc.retained > 1 {
+				// The oldest and middle elements lie on opposite sides of the wrap.
+				head := tc.capacity - tc.retained/2
+				b.Run("layout=wrapped", func(b *testing.B) {
+					benchmarkAtLayout(b, tc.capacity, tc.retained, head, value, result, construct)
+				})
+			}
+		})
+	}
+}
+
+func benchmarkAtLayout[T any, B bufferMethods[T]](b *testing.B, capacity, retained, head int,
+	value T, result *benchmarkResult[T], construct func(int) (B, *Buffer[T]),
+) {
+	run := func(name string, index int) {
+		b.Run(name, func(b *testing.B) {
+			benchmarkBatch(b, capacity, retained, head, value, func(buffers []B) {
+				for _, buf := range buffers {
+					result.value, result.flag = buf.At(index)
+				}
+			}, nil, construct)
+		})
+	}
+	run("NegativeIndex", -1)
+	if retained == 0 {
+		run("Empty", 0)
+		return
+	}
+	run("OutOfRange", retained)
+	run("Oldest", 0)
+	if retained > 1 {
+		run("Middle", retained/2)
+		run("Newest", retained-1)
+	}
+}
+
 func BenchmarkBufferBulk(b *testing.B) {
 	b.Run("Int", func(b *testing.B) { benchmarkBulk(b, 1, &intResult, newBufferForTest[int]) })
 	b.Run("Pointer", func(b *testing.B) { benchmarkBulk(b, new(int), &pointerResult, newBufferForTest[*int]) })
