@@ -47,6 +47,7 @@ listed from oldest to newest.
 | `TryPush(D)` | `false` | `[A, B, C]` |
 | `Push(D)` | `A, true` | `[B, C, D]` |
 | `Peek()` | `A, true` | `[A, B, C]` |
+| `At(1)` | `B, true` | `[A, B, C]` |
 | `Pop()` | `A, true` | `[B, C]` |
 
 Each row starts with the original buffer state.
@@ -75,6 +76,7 @@ func (b *Buffer[T]) TryPush(value T) bool
 func (b *Buffer[T]) Push(value T) (evicted T, overwritten bool)
 func (b *Buffer[T]) Pop() (value T, ok bool)
 func (b *Buffer[T]) Peek() (value T, ok bool)
+func (b *Buffer[T]) At(index int) (value T, ok bool)
 func (b *Buffer[T]) Len() int
 func (b *Buffer[T]) Cap() int
 func (b *Buffer[T]) IsEmpty() bool
@@ -91,6 +93,7 @@ func (b *SyncBuffer[T]) TryPush(value T) bool
 func (b *SyncBuffer[T]) Push(value T) (evicted T, overwritten bool)
 func (b *SyncBuffer[T]) Pop() (value T, ok bool)
 func (b *SyncBuffer[T]) Peek() (value T, ok bool)
+func (b *SyncBuffer[T]) At(index int) (value T, ok bool)
 func (b *SyncBuffer[T]) Len() int
 func (b *SyncBuffer[T]) Cap() int
 func (b *SyncBuffer[T]) IsEmpty() bool
@@ -111,6 +114,7 @@ when a method must return a value of `T` but has no element to return.
 | `Push(value)` | Appends `value`. Returns the zero value of `T` and `false` if space was available. If full, evicts the oldest element and returns it with `true`. Panics when capacity is zero. |
 | `Pop()` | Returns and removes the oldest element with `true`. Returns the zero value of `T` and `false` when empty. |
 | `Peek()` | Returns the oldest element with `true` without removing it. Returns the zero value of `T` and `false` when empty. |
+| `At(index)` | Returns the element at the given zero-based FIFO index with `true` without removing it. Index zero identifies the oldest element. Returns the zero value of `T` and `false` if `index < 0` or `index >= Len()`. |
 | `Len()` | Returns the current number of retained elements. |
 | `Cap()` | Returns the fixed capacity. |
 | `IsEmpty()` | Reports whether `Len() == 0`. |
@@ -120,8 +124,12 @@ when a method must return a value of `T` but has no element to return.
 | `Drain()` | Returns a new slice containing all retained elements in FIFO order, removes those elements, and preserves capacity. Returns `nil` when empty. |
 
 The zero value of `T` and `nil` for types that admit it are valid elements.
-The boolean results of `TryPush`, `Push`, `Pop`, and `Peek` represent operation
-outcomes independently of the values involved.
+The boolean results of `TryPush`, `Push`, `Pop`, `Peek`, and `At` represent
+operation outcomes independently of the values involved.
+
+`At(0)` is equivalent to `Peek()`. In a nonempty buffer, `At(Len()-1)`
+identifies the newest element. Indexed observations preserve the buffer state
+and return elements with ordinary Go assignment semantics.
 
 ### Ownership of returned slices and values
 
@@ -152,7 +160,7 @@ zero capacity. They have the following behavior:
 | `IsEmpty()`, `IsFull()` | `true` |
 | `TryPush(value)` | `false` |
 | `Push(value)` | Panics and leaves the state unchanged. |
-| `Pop()`, `Peek()` | The zero value of `T` and `false`. |
+| `Pop()`, `Peek()`, `At(index)` | The zero value of `T` and `false`. |
 | `Clear()` | Leaves the state unchanged. |
 | `Snapshot()`, `Drain()` | `nil` |
 
@@ -188,8 +196,8 @@ ordering that respects the observed order of calls which do not overlap.
   effect. Each successful `Pop` removes the oldest element present at its
   effective execution point. A full-buffer `Push` evicts the oldest element at
   that point.
-- Each observation (`Peek`, `Len`, `Cap`, `IsEmpty`, and `IsFull`) reports the
-  state at a single point during its call.
+- Each observation (`Peek`, `At`, `Len`, `Cap`, `IsEmpty`, and `IsFull`) reports
+  the state at a single point during its call.
 - `Snapshot` returns a consistent FIFO snapshot of the buffer at a single
   point during the call.
 - `Drain` retrieves and removes the same complete set of elements as one
@@ -202,6 +210,11 @@ may change the state between successive calls, even when those calls are made
 by the same goroutine. When a producer needs to insert only if space is
 available, it uses `TryPush`, which performs the capacity check and insertion
 atomically.
+
+An `At` call checks the index against the number of retained elements and
+returns the element from the same atomic observation. Logical indexes may
+shift between calls to `At` or between a call to `Len` and a call to `At`.
+Use `Snapshot` to obtain a consistent complete sequence.
 
 Methods may wait to acquire internal synchronization. Empty and full buffers
 are handled immediately once a method obtains that access, according to the
@@ -234,6 +247,8 @@ elements. With positive capacity, the logical insertion index is derived from
 `(head + size) mod capacity`. Index arithmetic must preserve the correct result
 at wrap-around, including when intermediate addition could overflow. A
 zero-capacity buffer follows its special method contracts before any indexing.
+`At` uses the same overflow-safe circular index calculation with the requested
+logical offset after validating that it is in the range `[0, size)`.
 
 The ring supports arbitrary capacities by wrapping indexes at the storage
 boundary. Its invariants are `0 <= size <= capacity` and, for positive
@@ -258,7 +273,7 @@ element ownership are implemented in `Buffer` and reused by `SyncBuffer`.
 
 `SyncBuffer[T]` uses `sync.RWMutex` with the following locking strategy.
 
-- `Peek`, `Len`, `Cap`, `IsEmpty`, `IsFull`, and `Snapshot` acquire a shared
+- `Peek`, `At`, `Len`, `Cap`, `IsEmpty`, `IsFull`, and `Snapshot` acquire a shared
   read lock.
 - `TryPush`, `Push`, `Pop`, `Clear`, and `Drain` acquire an exclusive lock.
   The lock covers the entire delegated buffer operation, and `Push` releases
@@ -291,7 +306,7 @@ its required synchronization has been acquired.
 
 | Operations | Time complexity | Additional allocations per operation |
 | --- | --- | --- |
-| `TryPush`, `Push`, `Pop`, `Peek` | O(1) | 0 |
+| `TryPush`, `Push`, `Pop`, `Peek`, `At` | O(1) | 0 |
 | `Len`, `Cap`, `IsEmpty`, `IsFull` | O(1) | 0 |
 | `Clear` | O(n) | 0 |
 | `Snapshot`, `Drain` | O(n) | Storage for the returned slice when non-empty |
@@ -320,6 +335,13 @@ Exercise the shared public contract against both implementations.
   and the resulting buffer contents.
 - `Pop` and `Peek` have the specified empty-buffer behavior and distinguish a
   stored zero value or `nil` from an absent element.
+- `At` returns every retained element in logical FIFO order, including across
+  the storage boundary, and preserves the buffer state. Verify index changes
+  after insertion, removal, overwrite, clearing, and draining. Test invalid
+  indexes, including negative values, `Len()`, larger values, and the extremes
+  of `int`, on empty and nonempty buffers. Distinguish a stored zero value or
+  `nil` from an absent element, and verify ordinary assignment semantics for
+  reference-containing elements.
 - `Len`, `Cap`, `IsEmpty`, and `IsFull` report the specified states after
   inserting, removing, overwriting, clearing, or draining elements.
 - Every method follows the zero-value contract. A recovered zero-capacity
@@ -353,11 +375,12 @@ Exercise `SyncBuffer` under concurrent access in addition to the shared tests.
   coordinated concurrent scenarios, verify that it removes exactly the elements
   present at its effective execution point and preserves elements inserted
   after that point.
-- Exercise `Peek`, `Len`, `Cap`, `IsEmpty`, and `IsFull` while other goroutines
-  insert and remove values. Verify that each result is consistent with a buffer
-  state observable during that call, including the fixed capacity and valid
-  length bounds. Evaluate each observation independently of results from
-  other calls.
+- Exercise `Peek`, `At`, `Len`, `Cap`, `IsEmpty`, and `IsFull` while other
+  goroutines insert and remove values. Verify that each result is consistent
+  with a buffer state observable during that call, including the fixed capacity
+  and valid length bounds. Verify indexed observations against the sequential
+  FIFO model including concurrent overwrites. Evaluate each observation
+  independently of results from other calls.
 - The concurrent test suite passes with the Go race detector enabled.
 
 ### Benchmarks
@@ -377,6 +400,10 @@ Exercise `SyncBuffer` under concurrent access in addition to the shared tests.
   `Snapshot` and `Drain` calls to verify their zero-allocation behavior. Prepare
   and restore the required state outside the timed interval so that each
   measured invocation exercises its intended path and occupancy.
+- Benchmark `At` with valid indexes in contiguous and wrapped layouts, invalid
+  indexes, and empty buffers at representative capacities and retained-element
+  counts. Verify constant-time access and zero additional allocations, including
+  when the logical index crosses the storage boundary.
 - Measure the synchronization overhead and compare `sync.Mutex` and
   `sync.RWMutex` under equivalent concurrent workloads. Cover workloads
   dominated by mutations, mixed mutations and reads, and workloads dominated

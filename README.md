@@ -35,6 +35,7 @@ func main() {
     fmt.Println(b.TryPush(20)) // true
     fmt.Println(b.TryPush(30)) // false
     fmt.Println(b.Push(30))    // 10 true
+    fmt.Println(b.At(1))       // 30 true
     fmt.Println(b.Pop())       // 20 true
     fmt.Println(b.Drain())     // [30]
 }
@@ -46,6 +47,11 @@ Both types expose the same operations and semantics.
   returns the oldest element when full.
 - `Pop` removes the oldest element, and `Peek` observes it. Both report whether
   an element was present.
+- `At(index)` observes an element at a zero-based FIFO index without removing
+  it. Index zero identifies the oldest element, and `Len()-1` identifies the
+  newest element in a nonempty buffer. It returns the zero value of `T` and
+  `false` if `index < 0` or `index >= Len()`, including for empty and zero-value
+  buffers. Successful observations return the element by value and `true`.
 - `Len`, `Cap`, `IsEmpty`, and `IsFull` describe the current buffer state.
 - `Clear` removes all elements while preserving capacity. `Snapshot` and
   `Drain` return independent FIFO slices, with `Drain` also removing the
@@ -70,7 +76,8 @@ Each `SyncBuffer[T]` method is atomic relative to other calls on the same
 instance. Observations return the state at a single point during their call,
 and `Snapshot`, `Clear`, and `Drain` act on the complete sequence atomically.
 Other goroutines may modify the buffer between successive calls. Use `TryPush`
-for an atomic capacity check and insertion.
+for an atomic capacity check and insertion. Logical indexes observed by `At`
+may shift between calls. Use `Snapshot` to obtain a consistent FIFO sequence.
 
 ```go
 package main
@@ -90,6 +97,7 @@ func main() {
         b.Push(20)
     }()
     <-done
+    fmt.Println(b.At(1))   // 20 true
     fmt.Println(b.Drain()) // [10 20]
 }
 ```
