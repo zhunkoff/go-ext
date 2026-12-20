@@ -22,10 +22,15 @@ type Buffer[T any] struct {
 // New creates an empty buffer with the given fixed capacity.
 // It panics if capacity is zero or negative.
 func New[T any](capacity int) *Buffer[T] {
+	b := newBuffer[T](capacity)
+	return &b
+}
+
+func newBuffer[T any](capacity int) Buffer[T] {
 	if capacity <= 0 {
 		panic("ringbuffer: capacity must be positive")
 	}
-	return &Buffer[T]{data: make([]T, capacity)}
+	return Buffer[T]{data: make([]T, capacity)}
 }
 
 // TryPush appends value and reports success. If the buffer is full, including
