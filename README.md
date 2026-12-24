@@ -175,6 +175,81 @@ update callback panics. Use pointers to `Value[T]` and avoid copying it after
 first use. Instance methods require no additional allocations for pre-existing
 values and allocation-free callbacks.
 
+## Synchronized map
+
+The [`syncx`](syncx) package also provides `Map[K, V]`, a generic map for
+concurrent access. Its zero value is an empty, ready-to-use map with lazy
+storage initialization. `NewMap` copies a supplied native map (nil is valid),
+and `NewMapWithCapacity` accepts a nonnegative capacity hint. The map can
+outgrow that hint, and a negative hint panics. Coordinate access to the input
+map while the constructor copies it.
+
+- `Get` observes an entry, and `Set` inserts or replaces it.
+- `Delete` removes an entry and returns its previous value and presence flag.
+  `Swap` inserts or replaces an entry and returns the previous value and flag.
+- `GetOrSet` returns the existing value and `true`, or stores the supplied
+  value and returns it and `false`. `Update` calls a function exactly once
+  with the current value and presence flag, stores its result, and returns it.
+- `Len` observes the exact entry count, and `Clear` atomically drops all
+  entries and releases the backing storage. Both are O(1).
+- `Snapshot` returns a consistent, independent, writable map, even when
+  empty. `Range` visits entries in unspecified order and stops when the
+  callback returns `false`. The map structure is stable during the traversal.
+  Snapshot performs O(n) copy work for n entries. The traversal time of both
+  operations also depends on the native map's allocated storage, which may be
+  large after capacity hints or deletions. Range does not allocate a snapshot.
+
+For example, increment a per-key counter atomically, starting with an empty map.
+
+```go
+package main
+
+import (
+    "fmt"
+    "sync"
+
+    "github.com/zhunkoff/go-ext/syncx"
+)
+
+func main() {
+    var counts syncx.Map[string, int]
+    var wg sync.WaitGroup
+    for i := 0; i < 4; i++ {
+        wg.Add(1)
+        go func() {
+            defer wg.Done()
+            counts.Update("requests", func(current int, _ bool) int { return current + 1 })
+        }()
+    }
+    wg.Wait()
+    fmt.Println(counts.Get("requests")) // 4 true
+}
+```
+
+Each method is atomic relative to other methods on the same instance and may
+wait for synchronization. Other goroutines may modify the map between calls.
+A missing key returns the zero value and `false` from `Get`, `Delete`, and
+`Swap` (which also inserts the new value). Stored zero, nil, and typed-nil
+values retain their presence. Key equality, hashing, and validity follow
+native Go map semantics.
+
+The `Update` callback runs under an exclusive lock, and the `Range` callback
+runs under a shared read lock. Callbacks must not call any method on the same
+map, directly or indirectly, including through work they wait for, because
+that can deadlock. Panics from invalid keys and callbacks propagate and release
+the lock. Nil callbacks panic even for empty maps. A panicking `Update` leaves
+the previous entry intact or the missing key absent. The map remains usable
+once the caller recovers.
+
+Keys and values follow ordinary Go assignment semantics, including constructor
+copies and snapshots. Respect their copying restrictions and synchronize
+access to mutable referenced objects. Changes to referenced objects persist
+even if a callback panics. Use pointers to `Map[K, V]` and avoid copying it
+after first use. Read-only operations other than `Snapshot` and operations on
+existing storage require no additional allocations when no map growth or
+caller allocations are needed. Some Go versions allocate native map iterator
+bookkeeping lazily on the first Range or after map growth.
+
 ## Compatibility
 
 The module path is `github.com/zhunkoff/go-ext`, and the minimum supported Go
@@ -201,6 +276,19 @@ go test ./syncx -run='^$' -bench='^BenchmarkValueComparison$' -benchmem -benchti
 
 The comparison uses one and eight workers with read-only, write-only, and
 90% read / 10% write workloads.
+
+Run the synchronized map method benchmarks and comparison with one and eight
+workers on the same machine and toolchain. The comparison covers reads,
+overwrites, mixed access, and delete/reinsert pairs across the same keys,
+values, and initial states for Mutex, RWMutex, and sync.Map.
+The method benchmarks include traversal of maps with one live entry in compact
+storage and in storage retained after inserting and deleting many entries.
+First traversal costs are also measured against native map iteration.
+
+```sh
+go test ./syncx -run='^$' -bench='^BenchmarkMapOperations$' -benchmem -benchtime=1000x -count=2 -cpu=1
+go test ./syncx -run='^$' -bench='^BenchmarkMapComparison$' -benchmem -benchtime=200000x -count=2 -cpu=1,8
+```
 
 ## License
 
