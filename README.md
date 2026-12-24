@@ -13,10 +13,11 @@ minimal dependencies for use in Go applications and libraries.
 ## Installation
 
 Run the following command from your Go module to install the latest released
-version of `ringbuffer`.
+version of `ringbuffer` or `syncx`.
 
 ```sh
 go get github.com/zhunkoff/go-ext/ringbuffer
+go get github.com/zhunkoff/go-ext/syncx
 ```
 
 ## Ring buffer
@@ -122,6 +123,58 @@ values.
 See the [`ringbuffer` design](ringbuffer/DESIGN.md) for the full contract and
 guarantees.
 
+## Synchronized value
+
+The [`syncx`](syncx) package provides `Value[T]`, a generic container for
+concurrent access to a single value of any type. Its zero value is ready to
+use and initially holds the zero value of `T`. Use `NewValue` to supply an
+explicit initial value.
+
+- `Get` returns the current value, and `Set` replaces it.
+- `Swap` replaces the current value atomically and returns the previous value.
+- `Update` calls a function exactly once with the current value, stores its
+  result, and returns the new value as one atomic read-modify-write operation.
+
+```go
+package main
+
+import (
+    "fmt"
+    "sync"
+
+    "github.com/zhunkoff/go-ext/syncx"
+)
+
+func main() {
+    var counter syncx.Value[int]
+    var wg sync.WaitGroup
+    for i := 0; i < 4; i++ {
+        wg.Add(1)
+        go func() {
+            defer wg.Done()
+            counter.Update(func(current int) int { return current + 1 })
+        }()
+    }
+    wg.Wait()
+    fmt.Println(counter.Get()) // 4
+}
+```
+
+Each method is atomic relative to other methods on the same instance. Calls
+may wait for internal synchronization, and other goroutines may modify the
+value between calls. `Update` runs its callback under an exclusive lock. The
+callback must not call methods on the same instance, directly or indirectly,
+including through work it waits for, because that can deadlock. A panicking
+callback, including a nil callback, propagates the panic and releases the lock
+without replacing the stored value. The container remains usable after recovery.
+
+Values are stored, passed to callbacks, and returned by ordinary Go assignment.
+Callers must respect the copying restrictions of `T` and synchronize access
+to referenced mutable objects. Mutations of those objects persist even if an
+update callback panics. Use pointers to `Value[T]` and avoid copying it after
+first use. Instance methods require no additional allocations for pre-existing
+values and allocation-free callbacks.
+
 ## Compatibility
 
 The module path is `github.com/zhunkoff/go-ext`, and the minimum supported Go
@@ -137,6 +190,17 @@ go test -race ./...
 go vet ./...
 go mod tidy -diff
 ```
+
+Run the synchronized value method benchmarks and the comparison of Mutex,
+RWMutex, and atomic.Value on the same machine and Go toolchain.
+
+```sh
+go test ./syncx -run='^$' -bench='^BenchmarkValueOperations$' -benchmem -benchtime=200000x -count=3 -cpu=1
+go test ./syncx -run='^$' -bench='^BenchmarkValueComparison$' -benchmem -benchtime=200000x -count=3 -cpu=1,8
+```
+
+The comparison uses one and eight workers with read-only, write-only, and
+90% read / 10% write workloads.
 
 ## License
 
