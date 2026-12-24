@@ -12,12 +12,13 @@ minimal dependencies for use in Go applications and libraries.
 
 ## Installation
 
-Run the following command from your Go module to install the latest released
-version of `ringbuffer` or `syncx`.
+Run the corresponding command from your Go module to install the latest
+released version of `ringbuffer`, `syncx`, or `ptr`.
 
 ```sh
 go get github.com/zhunkoff/go-ext/ringbuffer
 go get github.com/zhunkoff/go-ext/syncx
+go get github.com/zhunkoff/go-ext/ptr
 ```
 
 ## Ring buffer
@@ -249,6 +250,48 @@ after first use. Read-only operations other than `Snapshot` and operations on
 existing storage require no additional allocations when no map growth or
 caller allocations are needed. Some Go versions allocate native map iterator
 bookkeeping lazily on the first Range or after map growth.
+
+## Pointer helper
+
+The [`ptr`](ptr) package provides `To[T any](value T) *T`, which returns a
+non-nil pointer to a copy of a value. It works with constants, literals, and
+expressions, and supports all types, including zero and nil values where valid.
+The type can be inferred or specified explicitly.
+
+```go
+package main
+
+import (
+    "fmt"
+
+    "github.com/zhunkoff/go-ext/ptr"
+)
+
+func main() {
+    type options struct {
+        Name    *string
+        Limit   *int64
+        Enabled *bool
+    }
+
+    config := options{
+        Name:    ptr.To("example"),
+        Limit:   ptr.To[int64](10 * 2),
+        Enabled: ptr.To(true),
+    }
+    fmt.Println(*config.Name, *config.Limit, *config.Enabled) // example 20 true
+}
+```
+
+For example, `ptr.To[*int](nil)` returns a non-nil `**int` pointing to a nil
+`*int`. Each call produces its own value, with pointer identity for zero-sized
+values governed by Go's pointer comparison rules.
+
+Values are copied using ordinary Go assignment semantics. Changing the
+pointed-to value leaves the original variable unchanged. References within the
+copied value retain their normal aliasing behavior. Callers must respect the
+copying restrictions of the type. The compiler's escape analysis determines
+whether the value is allocated on the stack or heap.
 
 ## Compatibility
 
