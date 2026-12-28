@@ -163,3 +163,15 @@ func ExampleFilter() {
 	// true
 	// true
 }
+
+func ExampleCoalesce() {
+	fmt.Println(*ptr.Coalesce(nil, ptr.To(10), ptr.To(20)))
+	fmt.Println(*ptr.Coalesce(nil, ptr.To(0), ptr.To(20)))
+	fmt.Println(ptr.Coalesce[int](nil, nil) == nil)
+	fmt.Println(ptr.Coalesce[int]() == nil)
+	// Output:
+	// 10
+	// 0
+	// true
+	// true
+}

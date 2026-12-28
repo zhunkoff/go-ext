@@ -185,3 +185,21 @@ func Filter[T any](pointer *T, predicate func(T) bool) *T {
 	}
 	return pointer
 }
+
+// Coalesce returns the first non-nil pointer in argument order, or nil if all
+// pointers are nil or the argument list is empty. Selection depends only on
+// pointer nilness, including for non-nil pointers to zero or nil values of T.
+// The selected pointer retains its identity and aliasing behavior.
+//
+// All arguments follow ordinary Go argument evaluation rules. Coalesce stops
+// traversal at the first non-nil pointer without dereferencing or modifying
+// any supplied pointer or value. It requires O(n) time in the worst case and
+// O(1) auxiliary space for n pointers.
+func Coalesce[T any](pointers ...*T) *T {
+	for _, pointer := range pointers {
+		if pointer != nil {
+			return pointer
+		}
+	}
+	return nil
+}

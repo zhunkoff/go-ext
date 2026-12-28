@@ -338,6 +338,14 @@ rejected value returns nil. A nil predicate panics for a non-nil pointer,
 and panics from the invoked predicate propagate. The predicate input follows
 ordinary Go assignment semantics.
 
+`Coalesce[T any](pointers ...*T) *T` returns the first non-nil pointer in
+argument order, or nil if the list is empty or all pointers are nil. A non-nil
+pointer to a zero or nil value is eligible. The selected pointer retains its
+identity and aliasing behavior. All arguments follow ordinary Go evaluation
+rules; traversal stops at the first eligible pointer without dereferencing
+or modifying the supplied pointers or their values. Worst-case time is O(n)
+and auxiliary space is O(1) for n pointers.
+
 ```go
 package main
 
@@ -419,6 +427,11 @@ func main() {
     fmt.Println(ptr.Filter(count, positive) == count) // true
     fmt.Println(ptr.Filter(ptr.To(-1), positive) == nil) // true
     fmt.Println(ptr.Filter[int](nil, nil) == nil) // true
+
+    fmt.Println(*ptr.Coalesce(nil, ptr.To(10), ptr.To(20))) // 10
+    fmt.Println(*ptr.Coalesce(nil, ptr.To(0), ptr.To(20))) // 0
+    fmt.Println(ptr.Coalesce[int](nil, nil) == nil) // true
+    fmt.Println(ptr.Coalesce[int]() == nil) // true
 }
 ```
 
