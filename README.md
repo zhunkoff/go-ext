@@ -277,6 +277,14 @@ valid for a non-nil pointer and panics for a nil pointer. Panics from an
 invoked callback propagate to the caller. Function arguments themselves
 follow ordinary Go argument evaluation rules.
 
+`Equal[T comparable](a, b *T) bool` reports whether both pointers are nil
+or both point to equal values. A nil pointer differs from a non-nil pointer
+to the zero value. Two non-nil pointers are compared using `*a == *b`,
+including ordinary pointer identity for nested pointers and unequal NaN
+values even through the same pointer. On Go language versions permitting
+interface-containing types to satisfy `comparable`, any panic from the
+ordinary comparison of dynamic values propagates.
+
 ```go
 package main
 
@@ -314,6 +322,10 @@ func main() {
     fmt.Println(ptr.FromOrFunc(ptr.To(0), fallback))  // 0
     fmt.Println(ptr.FromOrFunc[int](nil, fallback))   // computing fallback, then 42
     fmt.Println(ptr.FromOrFunc(ptr.To(10), nil))      // 10
+    fmt.Println(ptr.Equal[int](nil, nil))            // true
+    fmt.Println(ptr.Equal(nil, ptr.To(0)))           // false
+    fmt.Println(ptr.Equal(ptr.To(1), ptr.To(1)))      // true
+    fmt.Println(ptr.Equal(ptr.To(1), ptr.To(2)))      // false
 }
 ```
 
@@ -321,8 +333,9 @@ For example, `ptr.To[*int](nil)` returns a non-nil `**int` pointing to a nil
 `*int`. Each call produces its own value, with pointer identity for zero-sized
 values governed by Go's pointer comparison rules.
 
-All four helpers copy values using ordinary Go assignment semantics. Changing
-the value pointed to by `To` leaves the original variable unchanged. Changing
+The four pointer creation and extraction helpers copy values using ordinary Go
+assignment semantics. Changing the value pointed to by `To` leaves the original
+variable unchanged. Changing
 the value returned by `From`, `FromOr`, or `FromOrFunc` leaves the pointed-to
 value or fallback variable unchanged. References within a copied value retain
 their normal aliasing behavior. Callers must respect the copying restrictions
