@@ -152,3 +152,19 @@ func Map[T, R any](pointer *T, mapFunc func(T) R) *R {
 	}
 	return To(mapFunc(*pointer))
 }
+
+// FlatMap returns nil if pointer is nil, without invoking mapFunc. Otherwise
+// it calls mapFunc(*pointer) exactly once and returns the resulting pointer
+// directly, preserving its identity and aliasing behavior, including when
+// the result is nil or points to a zero or nil value.
+// A nil mapFunc panics for a non-nil pointer. Panics from the invoked callback
+// propagate to the caller.
+//
+// Input and result types may differ. The input value follows ordinary Go
+// assignment semantics. Callers must respect the copying restrictions of T.
+func FlatMap[T, R any](pointer *T, mapFunc func(T) *R) *R {
+	if pointer == nil {
+		return nil
+	}
+	return mapFunc(*pointer)
+}

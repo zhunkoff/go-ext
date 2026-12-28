@@ -320,6 +320,15 @@ invoked callback propagate. Input and result values follow ordinary Go
 assignment semantics, including reference aliasing, independent result
 storage, and the same zero-sized pointer identity rules as `CloneFunc`.
 
+`FlatMap[T, R any](pointer *T, mapFunc func(T) *R) *R` transforms an optional
+value into an optional result. A nil input pointer returns nil without
+calling the callback. Otherwise the callback is called exactly once, including
+for zero or nil input values, and its result pointer is returned directly.
+This preserves pointer identity and aliasing, including a nil result or a
+non-nil pointer to a zero or nil value. A nil callback panics for a non-nil
+pointer, and panics from the invoked callback propagate. Callback inputs
+follow ordinary Go assignment semantics.
+
 ```go
 package main
 
@@ -384,6 +393,17 @@ func main() {
     fmt.Println(*ptr.Map(ptr.To(42), strconv.Itoa)) // 42
     var missing *int
     fmt.Println(ptr.Map(missing, strconv.Itoa) == nil) // true
+
+    parse := func(s string) *int {
+        n, err := strconv.Atoi(s)
+        if err != nil {
+            return nil
+        }
+        return ptr.To(n)
+    }
+    fmt.Println(*ptr.FlatMap(ptr.To("42"), parse)) // 42
+    fmt.Println(ptr.FlatMap(ptr.To("invalid"), parse) == nil) // true
+    fmt.Println(ptr.FlatMap[string, int](nil, parse) == nil) // true
 }
 ```
 

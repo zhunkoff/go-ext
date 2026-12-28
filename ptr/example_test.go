@@ -134,3 +134,20 @@ func ExampleMap() {
 	// 42
 	// true
 }
+
+func ExampleFlatMap() {
+	parse := func(s string) *int {
+		n, err := strconv.Atoi(s)
+		if err != nil {
+			return nil
+		}
+		return ptr.To(n)
+	}
+	fmt.Println(*ptr.FlatMap(ptr.To("42"), parse))
+	fmt.Println(ptr.FlatMap(ptr.To("invalid"), parse) == nil)
+	fmt.Println(ptr.FlatMap[string, int](nil, parse) == nil)
+	// Output:
+	// 42
+	// true
+	// true
+}
