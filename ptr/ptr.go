@@ -223,3 +223,43 @@ func CoalesceFunc[T any](pointerFuncs ...func() *T) *T {
 	}
 	return nil
 }
+
+// Ordered is the constraint for integer, floating-point, and string types,
+// including named types with those underlying types.
+type Ordered interface {
+	~int | ~int8 | ~int16 | ~int32 | ~int64 |
+		~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr |
+		~float32 | ~float64 | ~string
+}
+
+// Compare returns -1, 0, or +1 according to whether a is smaller than,
+// equivalent to, or greater than b in the ordering of pointed-to values.
+// A nil pointer is smaller than every non-nil pointer, and two nil pointers
+// are equivalent.
+//
+// For non-nil pointers, integers and strings follow ordinary Go ordering.
+// Each NaN is smaller than every non-NaN, including negative infinity. All
+// NaNs are equivalent to one another, and negative and positive zero are
+// equivalent. Equal uses ordinary Go equality, so two NaNs compare unequal
+// with Equal even though Compare returns 0.
+func Compare[T Ordered](a, b *T) int {
+	if a == nil {
+		if b == nil {
+			return 0
+		}
+		return -1
+	}
+	if b == nil {
+		return 1
+	}
+
+	x, y := *a, *b
+	// Only NaN is unequal to itself among the supported ordered values.
+	if x < y || (x != x && y == y) {
+		return -1
+	}
+	if x > y || (x == x && y != y) {
+		return 1
+	}
+	return 0
+}
