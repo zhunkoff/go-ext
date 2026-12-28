@@ -111,3 +111,16 @@ func ExampleClone() {
 	// 42 100
 	// true
 }
+
+func ExampleCloneFunc() {
+	a := ptr.To([]int{1, 2, 3})
+	b := ptr.CloneFunc(a, func(v []int) []int {
+		return append([]int(nil), v...)
+	})
+	(*b)[0] = 100
+	fmt.Println(*a, *b)
+	fmt.Println(ptr.CloneFunc[int](nil, nil) == nil)
+	// Output:
+	// [1 2 3] [100 2 3]
+	// true
+}

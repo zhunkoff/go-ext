@@ -301,6 +301,16 @@ independent storage. Pointers to distinct zero-sized values may compare
 equal under Go's pointer comparison rules. The copy is shallow, so references
 within the value retain their normal aliasing behavior.
 
+`CloneFunc[T any](pointer *T, cloneFunc func(T) T) *T` uses a caller-defined
+copying strategy. A nil input pointer returns nil without invoking the callback.
+For a non-nil pointer, the callback is called exactly once with the pointed-to
+value and a non-nil pointer to its result is returned, even for zero or nil
+input or result values. A nil callback panics for a non-nil pointer, and
+panics from an invoked callback propagate. The callback input and result are
+copied using ordinary Go assignment semantics. The callback determines the
+copy depth and whether referenced objects remain shared. Result storage and
+zero-sized pointer identity follow the same rules as `Clone`.
+
 ```go
 package main
 
@@ -352,6 +362,14 @@ func main() {
     *clone = 100
     fmt.Println(*original, *clone) // 42 100
     fmt.Println(ptr.Clone[int](nil) == nil) // true
+
+    data := ptr.To([]int{1, 2, 3})
+    copiedData := ptr.CloneFunc(data, func(v []int) []int {
+        return append([]int(nil), v...)
+    })
+    (*copiedData)[0] = 100
+    fmt.Println(*data, *copiedData) // [1 2 3] [100 2 3]
+    fmt.Println(ptr.CloneFunc[int](nil, nil) == nil) // true
 }
 ```
 
@@ -366,8 +384,8 @@ or `FromOrFunc` leaves the pointed-to value or fallback variable unchanged.
 Replacing the value through a cloned pointer leaves the original value unchanged. References within a copied value retain
 their normal aliasing behavior. Callers must respect the copying restrictions
 of the type.
-The compiler's escape analysis determines whether the value addressed by `To`
-or `Clone` is allocated on the stack or heap.
+The compiler's escape analysis determines whether the value addressed by
+`To`, `Clone`, or `CloneFunc` is allocated on the stack or heap.
 
 ## Nil detection
 
