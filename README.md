@@ -329,6 +329,15 @@ non-nil pointer to a zero or nil value. A nil callback panics for a non-nil
 pointer, and panics from the invoked callback propagate. Callback inputs
 follow ordinary Go assignment semantics.
 
+`Filter[T any](pointer *T, predicate func(T) bool) *T` retains an optional
+value if its predicate returns true. A nil input pointer returns nil without
+calling the predicate. Otherwise the predicate is called exactly once with
+the pointed-to value, including zero and nil values. A successful filter
+returns the original pointer with its identity and aliasing preserved; a
+rejected value returns nil. A nil predicate panics for a non-nil pointer,
+and panics from the invoked predicate propagate. The predicate input follows
+ordinary Go assignment semantics.
+
 ```go
 package main
 
@@ -404,6 +413,12 @@ func main() {
     fmt.Println(*ptr.FlatMap(ptr.To("42"), parse)) // 42
     fmt.Println(ptr.FlatMap(ptr.To("invalid"), parse) == nil) // true
     fmt.Println(ptr.FlatMap[string, int](nil, parse) == nil) // true
+
+    positive := func(n int) bool { return n > 0 }
+    count := ptr.To(10)
+    fmt.Println(ptr.Filter(count, positive) == count) // true
+    fmt.Println(ptr.Filter(ptr.To(-1), positive) == nil) // true
+    fmt.Println(ptr.Filter[int](nil, nil) == nil) // true
 }
 ```
 

@@ -151,3 +151,15 @@ func ExampleFlatMap() {
 	// true
 	// true
 }
+
+func ExampleFilter() {
+	positive := func(n int) bool { return n > 0 }
+	p := ptr.To(10)
+	fmt.Println(ptr.Filter(p, positive) == p)
+	fmt.Println(ptr.Filter(ptr.To(-1), positive) == nil)
+	fmt.Println(ptr.Filter[int](nil, nil) == nil)
+	// Output:
+	// true
+	// true
+	// true
+}

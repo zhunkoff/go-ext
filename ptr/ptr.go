@@ -168,3 +168,20 @@ func FlatMap[T, R any](pointer *T, mapFunc func(T) *R) *R {
 	}
 	return mapFunc(*pointer)
 }
+
+// Filter returns nil if pointer is nil, without invoking predicate. Otherwise
+// it calls predicate(*pointer) exactly once, including for zero or nil values.
+// If predicate returns true, Filter returns the original pointer, preserving its
+// identity and aliasing behavior. If predicate returns false, Filter returns nil.
+// A nil predicate panics for a non-nil pointer. Panics from the invoked
+// predicate propagate to the caller.
+//
+// The predicate input follows ordinary Go assignment semantics. Callers must
+// respect the copying restrictions of T and coordinate access to mutable
+// referenced objects.
+func Filter[T any](pointer *T, predicate func(T) bool) *T {
+	if pointer == nil || !predicate(*pointer) {
+		return nil
+	}
+	return pointer
+}
