@@ -32,3 +32,19 @@ func From[T any](pointer *T) T {
 	}
 	return *pointer
 }
+
+// FromOr returns a copy of the value pointed to by pointer.
+// If pointer is nil, FromOr returns defaultValue.
+// A non-nil pointer is dereferenced exactly once, even if the pointed-to
+// value is zero or nil. The defaultValue argument is evaluated before the
+// call according to ordinary Go argument evaluation rules.
+//
+// Both return paths use ordinary Go assignment semantics. References
+// within the returned value retain their normal aliasing behavior. Callers
+// must respect the copying restrictions of T.
+func FromOr[T any](pointer *T, defaultValue T) T {
+	if pointer == nil {
+		return defaultValue
+	}
+	return *pointer
+}

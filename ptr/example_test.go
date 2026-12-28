@@ -38,3 +38,20 @@ func ExampleFrom_nilPointer() {
 	fmt.Printf("%d %d %t %q\n", ptr.From(p), ptr.From[int](nil), ptr.From[bool](nil), ptr.From[string](nil))
 	// Output: 0 0 false ""
 }
+
+func ExampleFromOr() {
+	fmt.Println(ptr.FromOr(ptr.To(10), 42))
+	fmt.Println(ptr.FromOr(ptr.To(0), 42))
+	// Output:
+	// 10
+	// 0
+}
+
+func ExampleFromOr_nilPointer() {
+	var p *int
+	fmt.Println(ptr.FromOr(p, 42))
+	fmt.Println(ptr.FromOr[string](nil, "default"))
+	// Output:
+	// 42
+	// default
+}
