@@ -48,3 +48,22 @@ func FromOr[T any](pointer *T, defaultValue T) T {
 	}
 	return *pointer
 }
+
+// FromOrFunc returns a copy of the value pointed to by pointer.
+// If pointer is nil, FromOrFunc calls defaultFunc exactly once and returns
+// its result. A non-nil pointer is dereferenced exactly once, even if the
+// pointed-to value is zero or nil, and defaultFunc is never called.
+// A nil defaultFunc panics if pointer is nil and is valid otherwise.
+// Panics from an invoked defaultFunc propagate to the caller.
+//
+// The callback body is evaluated lazily. Arguments to FromOrFunc follow
+// ordinary Go argument evaluation rules.
+// Both return paths use ordinary Go assignment semantics. References
+// within the returned value retain their normal aliasing behavior. Callers
+// must respect the copying restrictions of T.
+func FromOrFunc[T any](pointer *T, defaultFunc func() T) T {
+	if pointer == nil {
+		return defaultFunc()
+	}
+	return *pointer
+}
