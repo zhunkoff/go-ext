@@ -263,3 +263,28 @@ func Compare[T Ordered](a, b *T) int {
 	}
 	return 0
 }
+
+// CompareFunc orders a nil pointer before every non-nil pointer and returns 0
+// for two nil pointers. It returns -1 if only a is nil and +1 if only b is nil,
+// without invoking compareFunc in any of these cases.
+// For two non-nil pointers, CompareFunc calls compareFunc(*a, *b) exactly once
+// in argument order, even when a == b. Its integer result is returned unchanged:
+// negative, zero, and positive indicate smaller, equivalent, and greater values.
+// A nil compareFunc panics only when both pointers are non-nil. Panics from
+// the invoked callback propagate to the caller.
+//
+// Callback arguments follow ordinary Go assignment semantics. References
+// within the copied values retain their normal aliasing behavior. Callers must
+// respect the copying restrictions of T.
+func CompareFunc[T any](a, b *T, compareFunc func(T, T) int) int {
+	if a == nil {
+		if b == nil {
+			return 0
+		}
+		return -1
+	}
+	if b == nil {
+		return 1
+	}
+	return compareFunc(*a, *b)
+}

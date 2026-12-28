@@ -366,6 +366,17 @@ negative infinity. Negative and positive zero are equivalent. `Equal` uses
 ordinary Go equality, under which NaN is unequal even to itself. `Compare`
 returns 0 for two NaNs. The constraint and implementation support Go 1.18.
 
+`CompareFunc[T any](a, b *T, compareFunc func(T, T) int) int` applies custom
+ordering to arbitrary element types. Nil-pointer ordering follows `Compare`,
+returning 0 for two nil pointers, -1 if only `a` is nil, and +1 if only `b`
+is nil. The comparator is skipped whenever either pointer is nil. For two
+non-nil pointers, it is invoked exactly once in argument order, even for
+identical pointers. Its integer result is returned unchanged; negative, zero,
+and positive results indicate smaller, equivalent, and greater values. A nil
+comparator panics for two non-nil pointers, and panics from the invoked
+comparator propagate. Comparator inputs follow ordinary Go assignment
+semantics, including reference aliasing.
+
 ```go
 package main
 
@@ -467,6 +478,11 @@ func main() {
     fmt.Println(ptr.Compare(ptr.To(1), ptr.To(2))) // -1
     fmt.Println(ptr.Compare(ptr.To(2), ptr.To(2))) // 0
     fmt.Println(ptr.Compare(ptr.To("b"), ptr.To("a"))) // 1
+
+    byLength := func(a, b string) int { return len(a) - len(b) }
+    fmt.Println(ptr.CompareFunc(nil, ptr.To(""), byLength)) // -1
+    fmt.Println(ptr.CompareFunc(ptr.To("long"), ptr.To("a"), byLength)) // 3
+    fmt.Println(ptr.CompareFunc[string](nil, nil, nil)) // 0
 }
 ```
 

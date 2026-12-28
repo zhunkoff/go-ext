@@ -206,3 +206,16 @@ func ExampleCompare() {
 	// 0
 	// 1
 }
+
+func ExampleCompareFunc() {
+	byLength := func(a, b string) int { return len(a) - len(b) }
+	fmt.Println(ptr.CompareFunc(nil, ptr.To(""), byLength))
+	fmt.Println(ptr.CompareFunc(ptr.To("long"), ptr.To("a"), byLength))
+	fmt.Println(ptr.CompareFunc(ptr.To("a"), ptr.To("long"), byLength))
+	fmt.Println(ptr.CompareFunc[string](nil, nil, nil))
+	// Output:
+	// -1
+	// 3
+	// -3
+	// 0
+}
