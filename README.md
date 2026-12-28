@@ -311,12 +311,22 @@ copied using ordinary Go assignment semantics. The callback determines the
 copy depth and whether referenced objects remain shared. Result storage and
 zero-sized pointer identity follow the same rules as `Clone`.
 
+`Map[T, R any](pointer *T, mapFunc func(T) R) *R` transforms an optional
+value, potentially changing its type. A nil input pointer returns nil without
+calling the callback. For a non-nil pointer, it calls the callback exactly
+once and returns a non-nil pointer to its result, including zero and nil
+results. A nil callback panics for a non-nil pointer, and panics from the
+invoked callback propagate. Input and result values follow ordinary Go
+assignment semantics, including reference aliasing, independent result
+storage, and the same zero-sized pointer identity rules as `CloneFunc`.
+
 ```go
 package main
 
 import (
     "bytes"
     "fmt"
+    "strconv"
 
     "github.com/zhunkoff/go-ext/ptr"
 )
@@ -370,6 +380,10 @@ func main() {
     (*copiedData)[0] = 100
     fmt.Println(*data, *copiedData) // [1 2 3] [100 2 3]
     fmt.Println(ptr.CloneFunc[int](nil, nil) == nil) // true
+
+    fmt.Println(*ptr.Map(ptr.To(42), strconv.Itoa)) // 42
+    var missing *int
+    fmt.Println(ptr.Map(missing, strconv.Itoa) == nil) // true
 }
 ```
 

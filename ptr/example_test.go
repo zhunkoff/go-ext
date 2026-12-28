@@ -3,6 +3,7 @@ package ptr_test
 import (
 	"bytes"
 	"fmt"
+	"strconv"
 
 	"github.com/zhunkoff/go-ext/ptr"
 )
@@ -122,5 +123,14 @@ func ExampleCloneFunc() {
 	fmt.Println(ptr.CloneFunc[int](nil, nil) == nil)
 	// Output:
 	// [1 2 3] [100 2 3]
+	// true
+}
+
+func ExampleMap() {
+	fmt.Println(*ptr.Map(ptr.To(42), strconv.Itoa))
+	var missing *int
+	fmt.Println(ptr.Map(missing, strconv.Itoa) == nil)
+	// Output:
+	// 42
 	// true
 }

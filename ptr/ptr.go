@@ -134,3 +134,21 @@ func CloneFunc[T any](pointer *T, cloneFunc func(T) T) *T {
 	}
 	return To(cloneFunc(*pointer))
 }
+
+// Map returns nil if pointer is nil, without invoking mapFunc. Otherwise it
+// calls mapFunc(*pointer) exactly once and returns a non-nil pointer to a copy
+// of the result, even if the input or result is zero or nil.
+// A nil mapFunc panics for a non-nil pointer. Panics from the invoked callback
+// propagate to the caller.
+//
+// Input and result types may differ. Both follow ordinary Go assignment
+// semantics, including aliasing of referenced objects. Callers must respect
+// the copying restrictions of T and R. Non-zero-sized results have independent
+// storage. Pointers to distinct zero-sized results may compare equal according
+// to Go's pointer comparison rules.
+func Map[T, R any](pointer *T, mapFunc func(T) R) *R {
+	if pointer == nil {
+		return nil
+	}
+	return To(mapFunc(*pointer))
+}
