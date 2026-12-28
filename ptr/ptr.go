@@ -116,3 +116,21 @@ func Clone[T any](pointer *T) *T {
 	}
 	return To(*pointer)
 }
+
+// CloneFunc returns nil if pointer is nil, without invoking cloneFunc.
+// Otherwise it calls cloneFunc(*pointer) exactly once and returns a non-nil
+// pointer to a copy of the result, even if the input or result is zero or nil.
+// A nil cloneFunc panics for a non-nil pointer. Panics from the invoked
+// callback propagate to the caller.
+//
+// Callback input and result follow ordinary Go assignment semantics. The
+// callback determines the depth of copying and aliasing of referenced objects.
+// Callers must respect the copying restrictions of T. For non-zero-sized
+// values, the result has independent storage. Pointers to distinct zero-sized
+// values may compare equal according to Go's pointer comparison rules.
+func CloneFunc[T any](pointer *T, cloneFunc func(T) T) *T {
+	if pointer == nil {
+		return nil
+	}
+	return To(cloneFunc(*pointer))
+}
