@@ -75,3 +75,15 @@ func ExampleFromOrFunc_nilCallback() {
 	fmt.Println(ptr.FromOrFunc(ptr.To(10), nil))
 	// Output: 10
 }
+
+func ExampleEqual() {
+	fmt.Println(ptr.Equal[int](nil, nil))
+	fmt.Println(ptr.Equal(nil, ptr.To(0)))
+	fmt.Println(ptr.Equal(ptr.To(1), ptr.To(1)))
+	fmt.Println(ptr.Equal(ptr.To(1), ptr.To(2)))
+	// Output:
+	// true
+	// false
+	// true
+	// false
+}

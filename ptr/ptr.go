@@ -1,5 +1,6 @@
 // Package ptr provides helpers for obtaining pointers to Go values, including
-// constants, literals, and expressions, and for reading values from pointers.
+// constants, literals, and expressions, and for reading and comparing values
+// through pointers.
 package ptr
 
 // To returns a non-nil pointer to a copy of value of type T.
@@ -66,4 +67,17 @@ func FromOrFunc[T any](pointer *T, defaultFunc func() T) T {
 		return defaultFunc()
 	}
 	return *pointer
+}
+
+// Equal reports whether a and b are both nil or point to equal values of T.
+// A nil pointer differs from a non-nil pointer, even to a zero value.
+// For two non-nil pointers, Equal uses ordinary Go equality (*a == *b).
+// NaN compares unequal even through the same pointer. On Go language versions
+// permitting interface-containing types to satisfy comparable, any panic from
+// the comparison of dynamic values propagates to the caller.
+func Equal[T comparable](a, b *T) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
