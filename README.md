@@ -252,12 +252,16 @@ existing storage require no additional allocations when no map growth or
 caller allocations are needed. Some Go versions allocate native map iterator
 bookkeeping lazily on the first Range or after map growth.
 
-## Pointer helper
+## Pointer helpers
 
 The [`ptr`](ptr) package provides `To[T any](value T) *T`, which returns a
 non-nil pointer to a copy of a value. It works with constants, literals, and
 expressions, and supports all types, including zero and nil values where valid.
 The type can be inferred or specified explicitly.
+
+`From[T any](pointer *T) T` reads a value from a pointer, returning the zero
+value of `T` if the pointer is nil. A non-nil pointer is dereferenced exactly
+once, so `ptr.From(ptr.To[*int](nil))` returns a nil `*int`.
 
 ```go
 package main
@@ -280,7 +284,10 @@ func main() {
         Limit:   ptr.To[int64](10 * 2),
         Enabled: ptr.To(true),
     }
-    fmt.Println(*config.Name, *config.Limit, *config.Enabled) // example 20 true
+    fmt.Println(ptr.From(config.Name), ptr.From(config.Limit), ptr.From(config.Enabled)) // example 20 true
+    fmt.Println(ptr.From[int](nil)) // 0
+    var name *string
+    fmt.Printf("%q\n", ptr.From(name)) // ""
 }
 ```
 
@@ -288,11 +295,13 @@ For example, `ptr.To[*int](nil)` returns a non-nil `**int` pointing to a nil
 `*int`. Each call produces its own value, with pointer identity for zero-sized
 values governed by Go's pointer comparison rules.
 
-Values are copied using ordinary Go assignment semantics. Changing the
-pointed-to value leaves the original variable unchanged. References within the
-copied value retain their normal aliasing behavior. Callers must respect the
-copying restrictions of the type. The compiler's escape analysis determines
-whether the value is allocated on the stack or heap.
+Both helpers copy values using ordinary Go assignment semantics. Changing the
+value pointed to by `To` leaves the original variable unchanged. Changing the
+value returned by `From` leaves the pointed-to value unchanged. References
+within a copied value retain their normal aliasing behavior. Callers must
+respect the copying restrictions of the type. The compiler's escape analysis
+determines whether the value addressed by `To` is allocated on the stack or
+heap.
 
 ## Nil detection
 

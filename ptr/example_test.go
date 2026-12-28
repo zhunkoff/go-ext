@@ -27,3 +27,14 @@ func ExampleTo_nilValue() {
 	fmt.Println(p != nil, *p == nil)
 	// Output: true true
 }
+
+func ExampleFrom() {
+	fmt.Println(ptr.From(ptr.To(42)))
+	// Output: 42
+}
+
+func ExampleFrom_nilPointer() {
+	var p *int
+	fmt.Printf("%d %d %t %q\n", ptr.From(p), ptr.From[int](nil), ptr.From[bool](nil), ptr.From[string](nil))
+	// Output: 0 0 false ""
+}
