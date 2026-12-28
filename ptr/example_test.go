@@ -190,3 +190,19 @@ func ExampleCoalesceFunc() {
 	// 42
 	// true
 }
+
+func ExampleCompare() {
+	fmt.Println(ptr.Compare[int](nil, nil))
+	fmt.Println(ptr.Compare(nil, ptr.To(0)))
+	fmt.Println(ptr.Compare(ptr.To(0), nil))
+	fmt.Println(ptr.Compare(ptr.To(1), ptr.To(2)))
+	fmt.Println(ptr.Compare(ptr.To(2), ptr.To(2)))
+	fmt.Println(ptr.Compare(ptr.To("b"), ptr.To("a")))
+	// Output:
+	// 0
+	// -1
+	// 1
+	// -1
+	// 0
+	// 1
+}

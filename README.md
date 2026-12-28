@@ -355,6 +355,17 @@ invoked callbacks propagate. Callback bodies are evaluated lazily, while the
 arguments themselves follow ordinary Go evaluation rules. Traversal takes
 O(n) worst-case time and O(1) auxiliary space excluding callback costs.
 
+`Compare[T Ordered](a, b *T) int` returns exactly -1, 0, or +1 depending
+on whether the first pointed-to value is smaller, equivalent, or greater.
+Two nil pointers are equivalent, and nil is smaller than every non-nil
+pointer. `Ordered` admits all signed and unsigned integer types (including
+`uintptr`), floating-point types, strings, and named types with those
+underlying types. Integers and strings follow ordinary Go ordering. All NaNs
+are equivalent to each other and smaller than every non-NaN, including
+negative infinity. Negative and positive zero are equivalent. `Equal` uses
+ordinary Go equality, under which NaN is unequal even to itself. `Compare`
+returns 0 for two NaNs. The constraint and implementation support Go 1.18.
+
 ```go
 package main
 
@@ -449,6 +460,13 @@ func main() {
     )
     fmt.Println(*selected) // 42
     fmt.Println(ptr.CoalesceFunc[int]() == nil) // true
+
+    fmt.Println(ptr.Compare[int](nil, nil)) // 0
+    fmt.Println(ptr.Compare(nil, ptr.To(0))) // -1
+    fmt.Println(ptr.Compare(ptr.To(0), nil)) // 1
+    fmt.Println(ptr.Compare(ptr.To(1), ptr.To(2))) // -1
+    fmt.Println(ptr.Compare(ptr.To(2), ptr.To(2))) // 0
+    fmt.Println(ptr.Compare(ptr.To("b"), ptr.To("a"))) // 1
 }
 ```
 
