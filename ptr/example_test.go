@@ -1,6 +1,7 @@
 package ptr_test
 
 import (
+	"bytes"
 	"fmt"
 
 	"github.com/zhunkoff/go-ext/ptr"
@@ -85,5 +86,17 @@ func ExampleEqual() {
 	// true
 	// false
 	// true
+	// false
+}
+
+func ExampleEqualFunc() {
+	fmt.Println(ptr.EqualFunc(ptr.To([]byte{1, 2}), ptr.To([]byte{1, 2}), bytes.Equal))
+	fmt.Println(ptr.EqualFunc[int](nil, nil, nil))
+	fmt.Println(ptr.EqualFunc(nil, ptr.To(0), nil))
+	fmt.Println(ptr.EqualFunc(ptr.To(0), nil, nil))
+	// Output:
+	// true
+	// true
+	// false
 	// false
 }
