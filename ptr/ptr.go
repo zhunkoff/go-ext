@@ -203,3 +203,23 @@ func Coalesce[T any](pointers ...*T) *T {
 	}
 	return nil
 }
+
+// CoalesceFunc invokes pointerFuncs in argument order, once per reached
+// position, and returns the first non-nil pointer produced. It returns nil if
+// the argument list is empty or every callback returns nil. The selected
+// pointer retains its identity and aliasing behavior, including when it points
+// to a zero or nil value of T.
+// A reached nil callback panics, and panics from invoked callbacks propagate.
+// Callbacks after the first non-nil result or a panic are never invoked.
+//
+// Function arguments follow ordinary Go argument evaluation rules; callback
+// bodies are evaluated lazily. Traversal requires O(n) time in the worst case
+// and O(1) auxiliary space for n callbacks, excluding their own costs.
+func CoalesceFunc[T any](pointerFuncs ...func() *T) *T {
+	for _, pointerFunc := range pointerFuncs {
+		if pointer := pointerFunc(); pointer != nil {
+			return pointer
+		}
+	}
+	return nil
+}
