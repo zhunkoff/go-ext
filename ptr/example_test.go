@@ -175,3 +175,18 @@ func ExampleCoalesce() {
 	// true
 	// true
 }
+
+func ExampleCoalesceFunc() {
+	p := ptr.CoalesceFunc(
+		func() *int { fmt.Println("first"); return nil },
+		func() *int { fmt.Println("second"); return ptr.To(42) },
+		func() *int { fmt.Println("third"); return ptr.To(99) },
+	)
+	fmt.Println(*p)
+	fmt.Println(ptr.CoalesceFunc[int]() == nil)
+	// Output:
+	// first
+	// second
+	// 42
+	// true
+}

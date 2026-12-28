@@ -346,6 +346,15 @@ rules; traversal stops at the first eligible pointer without dereferencing
 or modifying the supplied pointers or their values. Worst-case time is O(n)
 and auxiliary space is O(1) for n pointers.
 
+`CoalesceFunc[T any](pointerFuncs ...func() *T) *T` invokes sources in
+argument order, once per reached position, returning the exact first non-nil
+pointer produced, including a pointer to a zero or nil value. An empty list
+or all-nil results return nil. Subsequent callbacks are skipped after a
+successful result or a panic. A reached nil callback panics, and panics from
+invoked callbacks propagate. Callback bodies are evaluated lazily, while the
+arguments themselves follow ordinary Go evaluation rules. Traversal takes
+O(n) worst-case time and O(1) auxiliary space excluding callback costs.
+
 ```go
 package main
 
@@ -432,6 +441,14 @@ func main() {
     fmt.Println(*ptr.Coalesce(nil, ptr.To(0), ptr.To(20))) // 0
     fmt.Println(ptr.Coalesce[int](nil, nil) == nil) // true
     fmt.Println(ptr.Coalesce[int]() == nil) // true
+
+    selected := ptr.CoalesceFunc(
+        func() *int { return nil },
+        func() *int { return ptr.To(42) },
+        func() *int { return ptr.To(99) },
+    )
+    fmt.Println(*selected) // 42
+    fmt.Println(ptr.CoalesceFunc[int]() == nil) // true
 }
 ```
 
