@@ -98,3 +98,21 @@ func EqualFunc[T any](a, b *T, equalFunc func(T, T) bool) bool {
 	}
 	return equalFunc(*a, *b)
 }
+
+// Clone returns nil if pointer is nil, or a non-nil pointer to a copy of
+// the pointed-to value, including zero and nil values of T where valid.
+// It dereferences exactly one level. For non-zero-sized values, the copy
+// has independent storage. Pointers to distinct zero-sized values may
+// compare equal according to Go's pointer comparison rules.
+//
+// The value is copied using ordinary Go assignment semantics. References
+// within the value retain their normal aliasing behavior. Callers must
+// respect the copying restrictions of T.
+// The compiler's escape analysis determines whether the copy is allocated
+// on the stack or heap.
+func Clone[T any](pointer *T) *T {
+	if pointer == nil {
+		return nil
+	}
+	return To(*pointer)
+}

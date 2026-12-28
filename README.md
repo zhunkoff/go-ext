@@ -294,6 +294,13 @@ Panics from an invoked callback propagate. Callback inputs are copied by
 ordinary Go assignment and retain their normal reference aliasing behavior.
 Callers must respect the copying restrictions of `T`.
 
+`Clone[T any](pointer *T) *T` returns nil for a nil pointer, or a non-nil
+pointer to a copy of the value. It dereferences exactly one level, including
+when the inner value is nil. For non-zero-sized values, the clone has
+independent storage. Pointers to distinct zero-sized values may compare
+equal under Go's pointer comparison rules. The copy is shallow, so references
+within the value retain their normal aliasing behavior.
+
 ```go
 package main
 
@@ -339,6 +346,12 @@ func main() {
     fmt.Println(ptr.EqualFunc(ptr.To([]byte{1, 2}), ptr.To([]byte{1, 2}), bytes.Equal)) // true
     fmt.Println(ptr.EqualFunc[int](nil, nil, nil))    // true
     fmt.Println(ptr.EqualFunc(nil, ptr.To(0), nil))   // false
+
+    original := ptr.To(42)
+    clone := ptr.Clone(original)
+    *clone = 100
+    fmt.Println(*original, *clone) // 42 100
+    fmt.Println(ptr.Clone[int](nil) == nil) // true
 }
 ```
 
@@ -346,15 +359,15 @@ For example, `ptr.To[*int](nil)` returns a non-nil `**int` pointing to a nil
 `*int`. Each call produces its own value, with pointer identity for zero-sized
 values governed by Go's pointer comparison rules.
 
-The four pointer creation and extraction helpers copy values using ordinary Go
-assignment semantics. Changing the value pointed to by `To` leaves the original
-variable unchanged. Changing
-the value returned by `From`, `FromOr`, or `FromOrFunc` leaves the pointed-to
-value or fallback variable unchanged. References within a copied value retain
+The pointer creation, extraction, and cloning helpers copy values using ordinary
+Go assignment semantics. Changing the value pointed to by `To` leaves the
+original variable unchanged. Changing the value returned by `From`, `FromOr`,
+or `FromOrFunc` leaves the pointed-to value or fallback variable unchanged.
+Replacing the value through a cloned pointer leaves the original value unchanged. References within a copied value retain
 their normal aliasing behavior. Callers must respect the copying restrictions
 of the type.
 The compiler's escape analysis determines whether the value addressed by `To`
-is allocated on the stack or heap.
+or `Clone` is allocated on the stack or heap.
 
 ## Nil detection
 
