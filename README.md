@@ -13,12 +13,13 @@ minimal dependencies for use in Go applications and libraries.
 ## Installation
 
 Run the corresponding command from your Go module to install the latest
-released version of `ringbuffer`, `syncx`, or `ptr`.
+released version of `ringbuffer`, `syncx`, `ptr`, or `reflectx`.
 
 ```sh
 go get github.com/zhunkoff/go-ext/ringbuffer
 go get github.com/zhunkoff/go-ext/syncx
 go get github.com/zhunkoff/go-ext/ptr
+go get github.com/zhunkoff/go-ext/reflectx
 ```
 
 ## Ring buffer
@@ -292,6 +293,38 @@ pointed-to value leaves the original variable unchanged. References within the
 copied value retain their normal aliasing behavior. Callers must respect the
 copying restrictions of the type. The compiler's escape analysis determines
 whether the value is allocated on the stack or heap.
+
+## Nil detection
+
+The [`reflectx`](reflectx) package provides `IsNil(value any) bool` for
+detecting a nil interface or a typed nil held in an interface. It supports
+pointers, channels, functions, maps, slices, and unsafe pointers, including
+named types.
+
+```go
+package main
+
+import (
+    "fmt"
+
+    "github.com/zhunkoff/go-ext/reflectx"
+)
+
+func main() {
+    var value any = (*int)(nil)
+    fmt.Println(value == nil)               // false
+    fmt.Println(reflectx.IsNil(value))      // true
+    fmt.Println(reflectx.IsNil(nil))        // true
+    fmt.Println(reflectx.IsNil([]int(nil))) // true
+    fmt.Println(reflectx.IsNil([]int{}))    // false
+    fmt.Println(reflectx.IsNil(0))          // false
+}
+```
+
+`IsNil` checks the immediate dynamic value of its argument. A non-nil pointer
+to a nil pointer returns false. Non-nil maps and slices, including empty ones,
+and all values of types that cannot be nil also return false. The function
+accepts values of any type without panicking or invoking their methods.
 
 ## Compatibility
 
