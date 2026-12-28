@@ -55,3 +55,23 @@ func ExampleFromOr_nilPointer() {
 	// 42
 	// default
 }
+
+func ExampleFromOrFunc() {
+	fallback := func() int {
+		fmt.Println("computing fallback")
+		return 42
+	}
+	fmt.Println(ptr.FromOrFunc(ptr.To(10), fallback))
+	fmt.Println(ptr.FromOrFunc(ptr.To(0), fallback))
+	fmt.Println(ptr.FromOrFunc[int](nil, fallback))
+	// Output:
+	// 10
+	// 0
+	// computing fallback
+	// 42
+}
+
+func ExampleFromOrFunc_nilCallback() {
+	fmt.Println(ptr.FromOrFunc(ptr.To(10), nil))
+	// Output: 10
+}

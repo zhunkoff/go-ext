@@ -268,6 +268,15 @@ returning the supplied fallback if the pointer is nil. A non-nil pointer is
 always dereferenced exactly once, including when it points to a zero or nil
 value. The fallback argument is evaluated before the call.
 
+`FromOrFunc[T any](pointer *T, defaultFunc func() T) T` reads a value from a
+pointer with a lazy fallback. If the pointer is nil, it calls the callback
+exactly once and returns its result, including zero and nil values. For a
+non-nil pointer, it dereferences the pointer exactly once and skips the
+callback, even when the pointed-to value is zero or nil. A nil callback is
+valid for a non-nil pointer and panics for a nil pointer. Panics from an
+invoked callback propagate to the caller. Function arguments themselves
+follow ordinary Go argument evaluation rules.
+
 ```go
 package main
 
@@ -296,6 +305,15 @@ func main() {
     fmt.Println(ptr.FromOr(name, "default")) // default
     fmt.Println(ptr.FromOr(ptr.To(10), 42))  // 10
     fmt.Println(ptr.FromOr(ptr.To(0), 42))   // 0
+
+    fallback := func() int {
+        fmt.Println("computing fallback")
+        return 42
+    }
+    fmt.Println(ptr.FromOrFunc(ptr.To(10), fallback)) // 10
+    fmt.Println(ptr.FromOrFunc(ptr.To(0), fallback))  // 0
+    fmt.Println(ptr.FromOrFunc[int](nil, fallback))   // computing fallback, then 42
+    fmt.Println(ptr.FromOrFunc(ptr.To(10), nil))      // 10
 }
 ```
 
@@ -303,11 +321,12 @@ For example, `ptr.To[*int](nil)` returns a non-nil `**int` pointing to a nil
 `*int`. Each call produces its own value, with pointer identity for zero-sized
 values governed by Go's pointer comparison rules.
 
-All three helpers copy values using ordinary Go assignment semantics. Changing
+All four helpers copy values using ordinary Go assignment semantics. Changing
 the value pointed to by `To` leaves the original variable unchanged. Changing
-the value returned by `From` or `FromOr` leaves the pointed-to value or fallback
-variable unchanged. References within a copied value retain their normal
-aliasing behavior. Callers must respect the copying restrictions of the type.
+the value returned by `From`, `FromOr`, or `FromOrFunc` leaves the pointed-to
+value or fallback variable unchanged. References within a copied value retain
+their normal aliasing behavior. Callers must respect the copying restrictions
+of the type.
 The compiler's escape analysis determines whether the value addressed by `To`
 is allocated on the stack or heap.
 
