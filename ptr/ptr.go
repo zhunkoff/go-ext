@@ -81,3 +81,20 @@ func Equal[T comparable](a, b *T) bool {
 	}
 	return *a == *b
 }
+
+// EqualFunc reports whether a and b are both nil or point to values that
+// equalFunc considers equal. A nil pointer differs from any non-nil pointer.
+// If either pointer is nil, EqualFunc does not call equalFunc. Otherwise it
+// calls equalFunc(*a, *b) exactly once, in argument order, even when a == b.
+// A nil equalFunc panics only when both pointers are non-nil. Panics from
+// the invoked callback propagate to the caller.
+//
+// Callback arguments follow ordinary Go assignment semantics. References
+// within the copied values retain their normal aliasing behavior. Callers
+// must respect the copying restrictions of T.
+func EqualFunc[T any](a, b *T, equalFunc func(T, T) bool) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return equalFunc(*a, *b)
+}

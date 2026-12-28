@@ -285,10 +285,20 @@ values even through the same pointer. On Go language versions permitting
 interface-containing types to satisfy `comparable`, any panic from the
 ordinary comparison of dynamic values propagates.
 
+`EqualFunc[T any](a, b *T, equalFunc func(T, T) bool) bool` uses the same
+nil-pointer semantics as `Equal` and supports any element type. If either
+pointer is nil, the callback is skipped. Otherwise it is called exactly once
+with `*a` and `*b` in argument order, even for the same non-nil pointer.
+A nil callback is valid when either pointer is nil and panics otherwise.
+Panics from an invoked callback propagate. Callback inputs are copied by
+ordinary Go assignment and retain their normal reference aliasing behavior.
+Callers must respect the copying restrictions of `T`.
+
 ```go
 package main
 
 import (
+    "bytes"
     "fmt"
 
     "github.com/zhunkoff/go-ext/ptr"
@@ -326,6 +336,9 @@ func main() {
     fmt.Println(ptr.Equal(nil, ptr.To(0)))           // false
     fmt.Println(ptr.Equal(ptr.To(1), ptr.To(1)))      // true
     fmt.Println(ptr.Equal(ptr.To(1), ptr.To(2)))      // false
+    fmt.Println(ptr.EqualFunc(ptr.To([]byte{1, 2}), ptr.To([]byte{1, 2}), bytes.Equal)) // true
+    fmt.Println(ptr.EqualFunc[int](nil, nil, nil))    // true
+    fmt.Println(ptr.EqualFunc(nil, ptr.To(0), nil))   // false
 }
 ```
 
