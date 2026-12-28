@@ -263,6 +263,11 @@ The type can be inferred or specified explicitly.
 value of `T` if the pointer is nil. A non-nil pointer is dereferenced exactly
 once, so `ptr.From(ptr.To[*int](nil))` returns a nil `*int`.
 
+`FromOr[T any](pointer *T, defaultValue T) T` reads a value from a pointer,
+returning the supplied fallback if the pointer is nil. A non-nil pointer is
+always dereferenced exactly once, including when it points to a zero or nil
+value. The fallback argument is evaluated before the call.
+
 ```go
 package main
 
@@ -288,6 +293,9 @@ func main() {
     fmt.Println(ptr.From[int](nil)) // 0
     var name *string
     fmt.Printf("%q\n", ptr.From(name)) // ""
+    fmt.Println(ptr.FromOr(name, "default")) // default
+    fmt.Println(ptr.FromOr(ptr.To(10), 42))  // 10
+    fmt.Println(ptr.FromOr(ptr.To(0), 42))   // 0
 }
 ```
 
@@ -295,13 +303,13 @@ For example, `ptr.To[*int](nil)` returns a non-nil `**int` pointing to a nil
 `*int`. Each call produces its own value, with pointer identity for zero-sized
 values governed by Go's pointer comparison rules.
 
-Both helpers copy values using ordinary Go assignment semantics. Changing the
-value pointed to by `To` leaves the original variable unchanged. Changing the
-value returned by `From` leaves the pointed-to value unchanged. References
-within a copied value retain their normal aliasing behavior. Callers must
-respect the copying restrictions of the type. The compiler's escape analysis
-determines whether the value addressed by `To` is allocated on the stack or
-heap.
+All three helpers copy values using ordinary Go assignment semantics. Changing
+the value pointed to by `To` leaves the original variable unchanged. Changing
+the value returned by `From` or `FromOr` leaves the pointed-to value or fallback
+variable unchanged. References within a copied value retain their normal
+aliasing behavior. Callers must respect the copying restrictions of the type.
+The compiler's escape analysis determines whether the value addressed by `To`
+is allocated on the stack or heap.
 
 ## Nil detection
 
