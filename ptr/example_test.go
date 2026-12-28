@@ -100,3 +100,14 @@ func ExampleEqualFunc() {
 	// false
 	// false
 }
+
+func ExampleClone() {
+	a := ptr.To(42)
+	b := ptr.Clone(a)
+	*b = 100
+	fmt.Println(*a, *b)
+	fmt.Println(ptr.Clone[int](nil) == nil)
+	// Output:
+	// 42 100
+	// true
+}
