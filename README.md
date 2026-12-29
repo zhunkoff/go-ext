@@ -557,6 +557,86 @@ func main() {
 }
 ```
 
+## Type containment and traversal
+
+The [`reflectx`](reflectx) package provides `Contains(root, target reflect.Type,
+children ChildrenFunc) bool` and `ContainsType[T any](root reflect.Type,
+children ChildrenFunc) bool` for finding an exact type in a static type graph.
+`ChildrenFunc` is a function of type `func(reflect.Type) []reflect.Type` that
+defines the immediate child types. Use `StructuralChildren` for general
+structural traversal or supply a custom policy to select specific edges.
+
+```go
+package main
+
+import (
+    "fmt"
+    "reflect"
+
+    "github.com/zhunkoff/go-ext/reflectx"
+)
+
+type Model struct {
+    Data map[string][]*int
+}
+
+func main() {
+    root := reflect.TypeOf(Model{})
+    fmt.Println(reflectx.ContainsType[int](root, reflectx.StructuralChildren))    // true
+    fmt.Println(reflectx.ContainsType[string](root, reflectx.StructuralChildren)) // true
+    fmt.Println(reflectx.ContainsType[bool](root, reflectx.StructuralChildren))   // false
+
+    // Restrict traversal to the element of each pointer.
+    pointersOnly := func(t reflect.Type) []reflect.Type {
+        if t.Kind() == reflect.Ptr {
+            return []reflect.Type{t.Elem()}
+        }
+        return nil
+    }
+    fmt.Println(reflectx.ContainsType[int](reflectx.TypeFor[**int](), pointersOnly)) // true
+    fmt.Println(reflectx.ContainsType[int](root, pointersOnly))                     // false
+}
+```
+
+Both searches compare exact `reflect.Type` identity, including the root. Aliases
+match the original type, while separately defined named types have distinct
+identities. A nil root or target returns false. A nil policy limits the search
+to the root, and nil child entries are skipped.
+
+Searches perform deterministic left-to-right depth-first traversal, visiting
+each type at most once and handling cycles. The callback runs synchronously
+for each distinct non-matching type. A match ends the search immediately,
+without a callback for the matching type. Callback panics propagate to the
+caller and terminate that search.
+
+`StructuralChildren` returns the immediate child types in the following order.
+
+| Kind | Children |
+| --- | --- |
+| Pointer, array, slice, channel | Element type, including zero-length arrays and all channel directions |
+| Map | Key, then value |
+| Struct | All declared fields in declaration order, including unexported and embedded fields |
+| Function | Parameters, then results, in declaration order; variadic parameters yield their slice type |
+| Interface | Method signature types in `reflect.Type.Method` order |
+| Other kinds | None |
+
+Nil input and types without children yield nil. Duplicate child types are
+preserved. Each non-empty result is an independent slice owned by the caller.
+A search treats callback-owned slices as read-only and allows the callback to
+reuse its backing array on the next invocation within the search.
+
+Concurrent and nested searches have independent traversal state. When
+independent searches share a custom callback, the caller is responsible for
+synchronizing its shared state and preventing mutation of returned slice memory
+while a search reads it.
+
+Structural traversal reflects the declared components of a type. It excludes
+concrete method sets and synthetic underlying types. Generic type arguments
+are discoverable when they appear in the exposed structure of an instantiated
+type. Interface traversal exposes the combined method set, so an embedded
+interface's identity may be unavailable. Concrete implementations, dynamic
+values, and constraint-only interfaces are outside the static type graph.
+
 ## Compatibility
 
 The module path is `github.com/zhunkoff/go-ext`, and the minimum supported Go
