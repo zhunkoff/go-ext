@@ -1,4 +1,4 @@
-// Package reflectx provides helpers for inspecting Go values using reflection.
+// Package reflectx provides helpers for inspecting Go values and types using reflection.
 package reflectx
 
 import "reflect"
@@ -23,4 +23,11 @@ func IsNil(value any) bool {
 	default:
 		return false
 	}
+}
+
+// TypeFor returns the non-nil reflect.Type representing the type argument T,
+// including interface types, without requiring a value of T.
+// It has the same semantics as reflect.TypeFor, introduced in Go 1.22.
+func TypeFor[T any]() reflect.Type {
+	return reflect.TypeOf((*T)(nil)).Elem()
 }
