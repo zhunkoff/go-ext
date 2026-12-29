@@ -532,6 +532,31 @@ to a nil pointer returns false. Non-nil maps and slices, including empty ones,
 and all values of types that cannot be nil also return false. The function
 accepts values of any type without panicking or invoking their methods.
 
+## Generic type reflection
+
+The [`reflectx`](reflectx) package also provides `TypeFor[T any]() reflect.Type`.
+It returns the exact, non-nil reflection type of `T`, including interface
+types, without requiring a value of `T`. It has the same semantics as
+`reflect.TypeFor`, introduced in Go 1.22, and supports Go 1.18.
+
+```go
+package main
+
+import (
+    "fmt"
+    "io"
+
+    "github.com/zhunkoff/go-ext/reflectx"
+)
+
+func main() {
+    fmt.Println(reflectx.TypeFor[int]())       // int
+    fmt.Println(reflectx.TypeFor[*int]())      // *int
+    fmt.Println(reflectx.TypeFor[[]string]())  // []string
+    fmt.Println(reflectx.TypeFor[io.Reader]()) // io.Reader
+}
+```
+
 ## Compatibility
 
 The module path is `github.com/zhunkoff/go-ext`, and the minimum supported Go

@@ -2,6 +2,7 @@ package reflectx_test
 
 import (
 	"fmt"
+	"io"
 
 	"github.com/zhunkoff/go-ext/reflectx"
 )
@@ -25,4 +26,16 @@ func ExampleIsNil_nilableValues() {
 	// true
 	// false
 	// false
+}
+
+func ExampleTypeFor() {
+	fmt.Println(reflectx.TypeFor[int]())
+	fmt.Println(reflectx.TypeFor[*int]())
+	fmt.Println(reflectx.TypeFor[[]string]())
+	fmt.Println(reflectx.TypeFor[io.Reader]())
+	// Output:
+	// int
+	// *int
+	// []string
+	// io.Reader
 }
