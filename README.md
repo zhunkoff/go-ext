@@ -1,6 +1,6 @@
 # go-ext
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/zhunkoff/go-ext/ringbuffer.svg)](https://pkg.go.dev/github.com/zhunkoff/go-ext/ringbuffer)
+[![Go Reference](https://pkg.go.dev/badge/github.com/zhunkoff/go-ext.svg)](https://pkg.go.dev/github.com/zhunkoff/go-ext)
 
 A collection of reusable Go utilities and generic data structures that
 complement the standard library.
